@@ -1,0 +1,179 @@
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
+import { Check, X } from 'lucide-react';
+import { displayText, SECTION_LABELS, timelineProblem } from '../utils/block-content';
+import type { Block, Tag } from '../db/database';
+import { clickedOffset, editBlock, editorText, isCompositionKey, leavesEditor, readEditorText, selectBlock, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
+import { EVENT_ICONS } from '../utils/event-options';
+import { extractTags, tagStyle } from '../utils/tags';
+import tagStyles from './tags.module.css';
+import styles from './week-view.module.css';
+
+interface Props {
+  block: Block;
+  tags: Tag[];
+  onDetach: (id: string) => void;
+  exiting: boolean;
+  settingsOpen: boolean;
+  onSettings: (block: Block, text: string, x: number, y: number) => void;
+  focus: BlockFocus | null;
+  onFocus: (focus: BlockFocus) => void;
+  onToggle: (block: Block) => void;
+  onFinish: (block: Block, text: string, action: Finish) => void;
+}
+
+export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle, tags, onDetach, settingsOpen, onSettings }: Props) {
+  const editor = useRef<HTMLDivElement>(null);
+  const finished = useRef(false);
+  const mode = focus?.mode;
+  const text = displayText(block);
+  const [issue, setIssue] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const Icon = block.type === 'event' ? EVENT_ICONS.find(item => item.id === block.icon)?.Icon : undefined;
+  function validate() {
+    if (block.type !== 'timeline' || mode !== 'edit' || !editor.current) return true;
+    const problem = timelineProblem(extractTags(readEditorText(editor.current)).text);
+    if (!problem) return true;
+    setIssue(problem);
+    setAttempt(value => value + 1);
+    return false;
+  }
+
+  useEffect(() => {
+    if (mode !== 'edit' || block.type !== 'timeline' || settingsOpen) return;
+    function guard(event: Event) {
+      if (event.target instanceof Node && !editor.current?.contains(event.target) && !validate()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }
+    const events = ['pointerdown', 'click', 'contextmenu'];
+    events.forEach(name => document.addEventListener(name, guard, true));
+    return () => events.forEach(name => document.removeEventListener(name, guard, true));
+  }, [mode, block.type, settingsOpen]);
+
+  useLayoutEffect(() => {
+    if (mode === 'edit') {
+      finished.current = false;
+      return;
+    }
+    const node = editor.current;
+    if (!node || exiting) return;
+    // 줄바꿈이 남긴 여러 노드를 합쳐 다음 클릭의 글자 위치를 정확히 복원한다.
+    const display = editorText(text);
+    if (node.textContent !== display || node.childNodes.length > 1 || node.firstElementChild) {
+      node.textContent = display;
+    }
+  }, [text, mode, exiting]);
+
+  useLayoutEffect(() => {
+    const node = editor.current;
+    if (mode !== 'select' || !node) return;
+    function startEditing() {
+      onFocus(editBlock(block, 'native'));
+    }
+    function beforeInput(event: InputEvent) {
+      if (event.inputType.startsWith('insert')) startEditing();
+      else event.preventDefault();
+    }
+    node.addEventListener('beforeinput', beforeInput);
+    node.addEventListener('compositionstart', startEditing);
+    return () => {
+      node.removeEventListener('beforeinput', beforeInput);
+      node.removeEventListener('compositionstart', startEditing);
+    };
+  }, [block, mode, onFocus]);
+
+  function finish(action: Finish) {
+    if (!editor.current || finished.current) return;
+    // 키 입력으로 끝난 편집은 뒤따르는 blur에서 중복 저장하지 않는다.
+    if (action !== 'cancel' && !validate()) {
+      if (action === 'blur') queueMicrotask(() => editor.current?.focus());
+      return;
+    }
+    setIssue('');
+    finished.current = true;
+    onFinish(block, readEditorText(editor.current), action);
+  }
+
+  function keyDown(event: ReactKeyEvent<HTMLDivElement>) {
+    if (event.key === 'Tab' && !validate()) {
+      event.preventDefault();
+      return;
+    }
+    if (mode && block.type === 'checklist' && event.key === 'Enter' && event.ctrlKey
+      && !event.altKey && !event.shiftKey && !event.metaKey && !isCompositionKey(event.nativeEvent)) {
+      event.preventDefault();
+      event.stopPropagation();
+      onToggle(block);
+      return;
+    }
+    if (mode !== 'edit' || usesNativeKeys(event.nativeEvent)) return;
+    let action: Finish;
+    switch (event.key) {
+      case 'Enter': action = 'enter'; break;
+      case 'Escape': action = 'cancel'; break;
+      case 'ArrowLeft':
+      case 'ArrowRight':
+      case 'ArrowUp':
+      case 'ArrowDown':
+        if (!leavesEditor(event.currentTarget, event.key)) return;
+        action = ['ArrowUp', 'ArrowLeft'].includes(event.key) ? 'previous' : 'next';
+        break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    finish(action);
+  }
+
+  return (
+    <>
+    <div className={styles.block} data-type={block.type} data-mode-style={mode}
+      data-invalid={Boolean(issue) || undefined}
+      style={block.type === 'event' ? { ...(tags[0] ? tagStyle(tags[0].color) : {}), backgroundColor: block.color } : undefined}
+      onMouseDownCapture={e => { if (e.button === 2) e.preventDefault(); }}
+      onContextMenu={e => {
+        e.preventDefault();
+        if (validate()) onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, e.clientX, e.clientY);
+      }}>
+      {Icon && <Icon className={`planner-icon ${styles.eventIcon}`} aria-hidden="true" />}
+      {block.type === 'checklist' && (
+        <button type="button" role="checkbox" className={styles.check} aria-checked={Boolean(block.checked)}
+          tabIndex={-1} aria-label="완료 전환" title="완료 전환"
+          onMouseDown={event => event.preventDefault()} onClick={() => onToggle(block)}>
+          {block.checked && <Check size="100%" strokeWidth={3} aria-hidden="true" />}
+        </button>
+      )}
+      <div ref={editor} aria-invalid={Boolean(issue) || undefined}
+        onInput={() => { if (issue) setIssue(''); }} className={styles.editor} role="textbox" aria-label={SECTION_LABELS[block.type]}
+        data-type={block.type} data-checked={block.checked || undefined}
+        aria-multiline="true" tabIndex={-1} contentEditable={focus ? 'plaintext-only' : false}
+        data-block-id={block.id} data-mode={mode} data-armed={mode === 'select' ? '' : undefined}
+        onKeyDown={keyDown} onBlur={() => { if (mode === 'edit' && !settingsOpen) finish('blur'); }}
+        onMouseDown={event => {
+          if (event.button !== 0 || mode === 'edit') return;
+          event.preventDefault();
+          const offset = clickedOffset(event.currentTarget, event.clientX, event.clientY);
+          if (document.activeElement !== event.currentTarget && document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
+          onFocus(offset !== null || mode === 'select'
+            ? editBlock(block, offset ?? 'end') : selectBlock(block.date, block.type, block));
+        }}
+      />
+      {tags.length > 0 && (
+        <div className={tagStyles.dots}>
+          {tags.map(tag => (
+            <button type="button" key={tag.id} className={tagStyles.dot} style={tagStyle(tag.color)}
+              title={tag.name} aria-label={tag.name + ' 태그 떼기'} tabIndex={-1}
+              onMouseDown={event => event.preventDefault()} onClick={() => onDetach(tag.id)}>
+              <X size={10} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+    {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue}</div>}
+    </>
+  );
+}

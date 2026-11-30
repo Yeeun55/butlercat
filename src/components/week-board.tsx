@@ -1,0 +1,283 @@
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { BlockSettings, type SettingsTarget } from './block-settings';
+import { InsertButton } from './insert-button';
+import { compareInSection, savedContent, SECTION_LABELS } from '../utils/block-content';
+import { SECTION_TYPES, type Block, type SectionType } from '../db/database';
+import { useToday } from '../hooks/use-today';
+import { useWeekBlocks, type InsertionPoint, type WeekRow } from '../hooks/use-week-blocks';
+import { addDays, localDateKey, WEEKDAYS } from '../utils/week';
+import { editBlock, selectBlock, setCaret, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
+import { BlockEditor } from './block-editor';
+import { extractTags } from '../utils/tags';
+import type { TagCatalog } from '../hooks/use-tags';
+import { TagFilters } from './tag-filters';
+import styles from './week-view.module.css';
+
+const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+interface Props {
+  monday: Date;
+  catalog: TagCatalog;
+  navigation: ReactNode;
+}
+
+export function WeekBoard({ monday, catalog, navigation }: Props) {
+  const dates = WEEKDAYS.map((_, index) => localDateKey(addDays(monday, index)));
+  const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
+  const today = useToday();
+  const [focus, setFocus] = useState<BlockFocus | null>(null);
+  const [settings, setSettings] = useState<SettingsTarget | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const deferFocus = useRef(false);
+  const ready = week.rows !== null && catalog.ready;
+  const tagById = new Map(catalog.tags.map(tag => [tag.id, tag]));
+  const usedIds = new Set((week.rows ?? [])
+    .filter(({ block, motion }) => motion !== 'leave' && !week.drafts.current.has(block.id))
+    .flatMap(({ block }) => block.tags));
+  const weekTags = catalog.tags.filter(tag => usedIds.has(tag.id));
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const active = selectedTags.filter(id => usedIds.has(id) && tagById.has(id));
+  if (active.length !== selectedTags.length) setSelectedTags(active);
+
+  function toggleFilter(id: string) {
+    setSelectedTags(current => current.includes(id) ? current.filter(tag => tag !== id) : [...current, id]);
+  }
+
+  const displayed = new Map<string, Record<SectionType, WeekRow[]>>(dates.map(date => [
+    date, { event: [], checklist: [], timeline: [], memo: [] },
+  ]));
+  for (const row of week.rows ?? []) {
+    if (active.length && !row.block.tags.some(id => active.includes(id))) continue;
+    displayed.get(row.block.date)?.[row.block.type].push(row);
+  }
+  for (const groups of displayed.values()) {
+    groups.timeline.sort((a, b) => compareInSection(a.block, b.block));
+  }
+
+  function liveBlocks(date: string, section: SectionType) {
+    return displayed.get(date)![section].filter(row => row.motion !== 'leave').map(row => row.block);
+  }
+
+  function vertical(position: BlockFocus, step: number, updated?: Block) {
+    const places = SECTION_TYPES.flatMap(section => {
+      let blocks = liveBlocks(position.date, section);
+      if (updated?.type === 'timeline' && section === updated.type) {
+        blocks = blocks.map(block => block.id === updated.id ? updated : block).sort(compareInSection);
+      }
+      return [...blocks.map(block => selectBlock(position.date, section, block)), selectBlock(position.date, section)];
+    });
+    const index = places.findIndex(place => place.section === position.section && place.blockId === position.blockId);
+    return places[Math.max(0, Math.min(index + step, places.length - 1))];
+  }
+
+  function choose(next: BlockFocus | null, afterBlur = false) {
+    deferFocus.current = afterBlur;
+    setFocus(next);
+  }
+
+  const focusVisible = !focus?.blockId || liveBlocks(focus.date, focus.section).some(block => block.id === focus.blockId);
+  useLayoutEffect(() => {
+    if (!focusVisible) setFocus(null);
+  }, [focusVisible]);
+
+  useLayoutEffect(() => {
+    if (settings || !focus || focus.caret === 'native') return;
+    const target = focus.blockId === null
+      ? grid.current?.querySelector<HTMLElement>(`[data-add-date="${focus.date}"][data-add-section="${focus.section}"]`)
+      : grid.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(focus.blockId)}"]`);
+    if (!target) return;
+    const caret = focus.caret;
+    function activate() {
+      target!.focus();
+      if (focus?.blockId) setCaret(target!, caret);
+    }
+    if (deferFocus.current) {
+      const timer = window.setTimeout(() => {
+        if (!document.activeElement || document.activeElement === document.body) activate();
+      }, 0);
+      return () => window.clearTimeout(timer);
+    }
+    activate();
+  }, [focus, settings]);
+
+  function add(date: string, section: SectionType, anchor?: InsertionPoint) {
+    if (!ready) return;
+    choose(editBlock(week.insert(date, section, active, anchor), 'end'));
+  }
+
+  function finish(block: Block, text: string, action: Finish) {
+    const rows = liveBlocks(block.date, block.type);
+    const index = rows.findIndex(row => row.id === block.id);
+    const parsed = extractTags(text);
+    const isDraft = week.drafts.current.has(block.id);
+    const remove = action === 'cancel' ? isDraft : !text.trim()
+      && (isDraft || Boolean(block.text) || !block.tags.some(id => tagById.has(id)));
+    const updated = savedContent(block, parsed.text);
+    if (remove) week.remove(block);
+    else if (action !== 'cancel') {
+      const { ids, created } = catalog.resolve(parsed.names);
+      const tags = [...new Set([...block.tags.filter(id => tagById.has(id)), ...ids])];
+      if (tags.length !== block.tags.length || tags.some((id, i) => id !== block.tags[i])) updated.tags = tags;
+      week.save(block, updated, created);
+    }
+
+    if (action === 'enter') {
+      if (remove) choose(null);
+      else add(block.date, block.type, { id: block.id, side: 'after' });
+      return;
+    }
+    const position = selectBlock(block.date, block.type, block);
+    if (action === 'next' || action === 'previous') {
+      const destination = vertical(position, action === 'next' ? 1 : -1, remove ? undefined : updated);
+      if (!remove || destination.blockId !== block.id) {
+        choose(destination);
+        return;
+      }
+    }
+    choose(remove ? selectBlock(block.date, block.type, rows[index + 1] ?? rows[index - 1]) : position,
+      action === 'blur');
+  }
+
+  useLayoutEffect(() => {
+    function keyDown(event: KeyboardEvent) {
+      if (settings || !ready || focus?.mode === 'edit' || event.defaultPrevented || usesNativeKeys(event)) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+          && !target.hasAttribute('data-armed')) return;
+        if (event.key === 'Enter' && target.closest('button')) return;
+      }
+      if (!focus) {
+        if (!ARROWS.includes(event.key)) return;
+        event.preventDefault();
+        const date = displayed.has(today) ? today : dates[0];
+        const section = SECTION_TYPES[0];
+        choose(selectBlock(date, section, liveBlocks(date, section)[0]));
+        return;
+      }
+      const rows = liveBlocks(focus.date, focus.section);
+      const index = focus.blockId === null ? rows.length : rows.findIndex(row => row.id === focus.blockId);
+      const block = rows[index];
+      switch (event.key) {
+        case 'ArrowUp':
+        case 'ArrowDown': {
+          const step = event.key === 'ArrowUp' ? -1 : 1;
+          choose(vertical(focus, step));
+          break;
+        }
+        case 'ArrowLeft':
+        case 'ArrowRight': {
+          const date = dates[dates.indexOf(focus.date) + (event.key === 'ArrowLeft' ? -1 : 1)];
+          if (date) {
+            const others = liveBlocks(date, focus.section);
+            choose(selectBlock(date, focus.section, others[Math.min(index, others.length - 1)]));
+          }
+          break;
+        }
+        case 'Enter':
+          if (block) choose(editBlock(block, 'end'));
+          else add(focus.date, focus.section);
+          break;
+        case 'Delete':
+          if (block) {
+            week.remove(block);
+            choose(selectBlock(focus.date, focus.section, rows[index + 1] ?? rows[index - 1]));
+          }
+          break;
+        case 'Backspace': break;
+        default: return;
+      }
+      event.preventDefault();
+    }
+    window.addEventListener('keydown', keyDown);
+    return () => window.removeEventListener('keydown', keyDown);
+  });
+
+  return (
+    <>
+      <nav className={styles.toolbar} aria-label="주 이동 및 태그 필터">
+        {navigation}
+        <TagFilters tags={weekTags} active={active} onToggle={toggleFilter} />
+      </nav>
+      <div className={styles.viewport}>
+        {(week.error || catalog.error) && <p role="alert">{week.error || catalog.error}</p>}
+        <div className={styles.week} ref={grid} aria-busy={!ready}>
+          {WEEKDAYS.map((weekday, index) => {
+            const date = dates[index];
+            const dayStyle = { '--day-color': `var(--${weekday.toLowerCase()})` } as CSSProperties;
+            return (
+              <section key={date} aria-labelledby={date} style={dayStyle}
+                onClick={event => { if (event.target === event.currentTarget) add(date, 'memo'); }}>
+                <header className={styles.header}>
+                  <h2 id={date} className={styles.weekday}>{weekday}</h2>
+                  <time className={styles.date} dateTime={date} aria-current={date === today ? 'date' : undefined}>
+                    {date.replaceAll('-', '.')}
+                  </time>
+                </header>
+                {SECTION_TYPES.map(section => {
+                  const rows = displayed.get(date)![section];
+                  const empty = rows.every(row => row.motion === 'leave');
+                  return (
+                    <div key={section} role="group" aria-label={SECTION_LABELS[section]}
+                      data-section={section} className={styles.group}>
+                      {rows.map(({ block, motion }) => (
+                        <Fragment key={block.id}>
+                          {motion !== 'leave' && section !== 'timeline' && (
+                            <InsertButton date={date} section={section} before={block.id}
+                              onInsert={() => add(date, section, { id: block.id, side: 'before' })} />
+                          )}
+                          <div className={styles.motion} data-motion={motion} inert={motion === 'leave'}
+                            onAnimationEnd={event => {
+                              if (motion && event.target === event.currentTarget
+                                && event.animationName === getComputedStyle(event.currentTarget).animationName) {
+                                week.finishMotion(block.id, motion);
+                              }
+                            }}>
+                            <div className={styles.clip}>
+                              <BlockEditor block={block} exiting={motion === 'leave'}
+                                focus={focus?.blockId === block.id ? focus : null} onFocus={choose}
+                                tags={block.tags.flatMap(id => tagById.get(id) ?? [])}
+                                onDetach={id => {
+                                  const hidesBlock = active.includes(id)
+                                    && !block.tags.some(other => other !== id && active.includes(other));
+                                  if (hidesBlock && focus?.mode === 'edit' && focus.blockId === block.id
+                                    && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                                  week.detachTag(id, block.id);
+                                }}
+                                settingsOpen={settings?.block.id === block.id}
+                                onSettings={(source, input, x, y) => {
+                                  const active = document.activeElement;
+                                  if (active instanceof HTMLElement && active.dataset.mode === 'edit'
+                                    && active.dataset.blockId !== source.id) active.blur();
+                                  const parsed = extractTags(input);
+                                  const existing = source.tags.flatMap(id => tagById.get(id)?.name ?? []);
+                                  setSettings({ block: savedContent(source, parsed.text),
+                                    names: [...new Set([...existing, ...parsed.names])], x, y });
+                                }}
+                                onFinish={finish} onToggle={week.toggleChecked} />
+                            </div>
+                          </div>
+                        </Fragment>
+                      ))}
+                      <InsertButton date={date} section={section} empty={empty} disabled={!ready}
+                        onInsert={() => add(date, section)}
+                        selected={focus?.date === date && focus.section === section && focus.blockId === null} />
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })}
+        </div>
+      </div>
+      {settings && <BlockSettings target={settings} tags={weekTags} onClose={() => setSettings(null)}
+        onApply={(updated, names) => {
+          const original = week.rows?.find(row => row.block.id === updated.id)?.block;
+          if (!original) return;
+          const { ids, created } = catalog.resolve(names);
+          week.saveSettings(original, { ...updated, tags: ids }, created);
+          choose(week.drafts.current.has(updated.id) ? editBlock(updated, 'end') : selectBlock(updated.date, updated.type, updated));
+        }} />}
+    </>
+  );
+}

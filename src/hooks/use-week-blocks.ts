@@ -1,0 +1,110 @@
+import { useEffect, useRef, useState } from 'react';
+import { afterWrites, db, writeInOrder, type Block, type SectionType, type Tag } from '../db/database';
+import { writeNewTags, writeTaggedBlock } from '../db/tag-storage';
+
+const ORDER_STEP = 1;
+export type Motion = 'enter' | 'leave';
+export interface WeekRow {
+  block: Block;
+  motion?: Motion;
+}
+
+export interface InsertionPoint {
+  id: string;
+  side: 'before' | 'after';
+}
+
+function insertRow(rows: WeekRow[], draft: Block, anchor?: InsertionPoint): WeekRow[] {
+  const peers = rows.filter(({ block }) => block.date === draft.date && block.type === draft.type);
+  const anchorIndex = anchor ? peers.findIndex(({ block }) => block.id === anchor.id) : -1;
+  const index = anchorIndex < 0 ? peers.length : anchorIndex + Number(anchor?.side === 'after');
+  const live = (row: WeekRow) => row.motion !== 'leave';
+  const previous = peers.slice(0, index).reverse().find(live)?.block;
+  const next = peers.slice(index).find(live)?.block;
+  const order = previous && next
+    ? previous.order + (next.order - previous.order) / 2
+    : next ? next.order - ORDER_STEP : (previous?.order ?? 0) + ORDER_STEP;
+  const added: WeekRow = { block: { ...draft, order }, motion: 'enter' };
+  return [...rows, added].sort((a, b) => a.block.order - b.block.order);
+}
+
+export function useWeekBlocks(firstDate: string, lastDate: string) {
+  const [rows, setRows] = useState<WeekRow[] | null>(null);
+  const [error, setError] = useState('');
+  const drafts = useRef(new Set<string>());
+
+  useEffect(() => {
+    let active = true;
+    afterWrites(() => db.blocks.where('date').between(firstDate, lastDate, true, true).sortBy('order'))
+      .then(blocks => {
+        if (active) setRows(blocks.map(block => ({ block })));
+      })
+      .catch(() => {
+        if (active) setError('이번 주 블록을 불러올 수 없습니다.');
+      });
+    return () => { active = false; };
+  }, [firstDate, lastDate]);
+
+  function record(write: () => Promise<unknown>) {
+    void writeInOrder(write).catch(() => setError('로컬 저장소에 변경 사항을 기록하지 못했습니다.'));
+  }
+
+  function insert(date: string, type: SectionType, tags: string[], anchor?: InsertionPoint) {
+    const draft: Block = { id: crypto.randomUUID(), date, order: 0, type, text: '', tags: [...tags] };
+    drafts.current.add(draft.id);
+    setRows(current => current && insertRow(current, draft, anchor));
+    return draft;
+  }
+
+  function save(block: Block, updated: Block, created: Tag[]) {
+    if (!drafts.current.delete(block.id) && updated.text === block.text
+      && updated.start === block.start && updated.end === block.end && updated.tags === block.tags
+      && updated.icon === block.icon && updated.color === block.color) return;
+    setRows(current => current?.map(row => row.block.id === block.id ? { ...row, block: updated } : row) ?? null);
+    record(() => writeTaggedBlock(updated, created));
+  }
+
+  function saveSettings(block: Block, updated: Block, created: Tag[]) {
+    if (drafts.current.has(block.id) && !updated.text.trim() && !updated.start) {
+      setRows(current => current?.map(row => row.block.id === block.id ? { ...row, block: updated } : row) ?? null);
+      if (created.length) record(() => writeNewTags(created));
+      return;
+    }
+    save(block, updated, created);
+  }
+
+  function detachTag(id: string, blockId: string) {
+    setRows(current => current?.map(row => {
+      const block = row.block;
+      if (block.id !== blockId || !block.tags.includes(id)) return row;
+      return { ...row, block: { ...block, tags: block.tags.filter(tag => tag !== id) } };
+    }) ?? null);
+    if (!drafts.current.has(blockId)) {
+      record(() => db.blocks.where('id').equals(blockId).modify(block => {
+        block.tags = block.tags.filter(tag => tag !== id);
+      }));
+    }
+  }
+
+  function toggleChecked(block: Block) {
+    const checked = !block.checked;
+    setRows(current => current?.map(row => row.block.id === block.id
+      ? { ...row, block: { ...row.block, checked } } : row) ?? null);
+    if (!drafts.current.has(block.id)) record(() => db.blocks.update(block.id, { checked }));
+  }
+
+  function remove(block: Block) {
+    if (!drafts.current.delete(block.id)) record(() => db.blocks.delete(block.id));
+    setRows(current => current?.map(row => row.block.id === block.id ? { ...row, motion: 'leave' } : row) ?? null);
+  }
+
+  function finishMotion(id: string, motion: Motion) {
+    setRows(current => {
+      if (!current) return current;
+      if (motion === 'leave') return current.filter(row => row.block.id !== id || row.motion !== motion);
+      return current.map(row => row.block.id === id && row.motion === motion ? { block: row.block } : row);
+    });
+  }
+
+  return { rows, drafts, error, insert, save, saveSettings, detachTag, toggleChecked, remove, finishMotion };
+}
