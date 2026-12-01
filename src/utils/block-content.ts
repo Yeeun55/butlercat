@@ -28,7 +28,7 @@ export function rangeProblem(start: string, end: string): string {
 
 export function timelineProblem(input: string): string {
   const match = TIME_RANGE.exec(input);
-  if (!match) return '';
+  if (!match) return input.trim() ? '"09:00 ~ 10:00 할 일"처럼 시간 범위를 먼저 입력해 주세요.' : '';
   const start = clockTime(match[1], false);
   const end = clockTime(match[2], true);
   return start && end ? rangeProblem(start, end) : '유효한 시와 분을 입력해 주세요.';

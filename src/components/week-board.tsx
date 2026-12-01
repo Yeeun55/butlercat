@@ -1,7 +1,7 @@
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { BlockSettings, type SettingsTarget } from './block-settings';
 import { InsertButton } from './insert-button';
-import { compareInSection, savedContent, SECTION_LABELS } from '../utils/block-content';
+import { compareInSection, displayText, savedContent, SECTION_LABELS } from '../utils/block-content';
 import { SECTION_TYPES, type Block, type SectionType } from '../db/database';
 import { useToday } from '../hooks/use-today';
 import { useWeekBlocks, type InsertionPoint, type WeekRow } from '../hooks/use-week-blocks';
@@ -10,18 +10,34 @@ import { editBlock, selectBlock, setCaret, usesNativeKeys, type Finish, type Blo
 import { BlockEditor } from './block-editor';
 import { extractTags } from '../utils/tags';
 import type { TagCatalog } from '../hooks/use-tags';
-import { TagFilters } from './tag-filters';
+import type { useColumnWidths } from '../hooks/use-column-widths';
+import { TimelineCalendar, calendarHours, isTimed } from './timeline-calendar';
+import { TagSettings } from './tag-settings';
+import { NO_TAG_FILTER, TagFilters } from './tag-filters';
 import styles from './week-view.module.css';
 
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+function syncTimeChipWidth(grid: HTMLElement | null) {
+  if (!grid) return;
+  grid.style.setProperty('--time-chip-width', '0px');
+  const widths = [...grid.querySelectorAll('.' + styles.timeChip)].map(chip => chip.getBoundingClientRect().width);
+  grid.style.setProperty('--time-chip-width', Math.ceil(Math.max(0, ...widths)) + 'px');
+}
 
 interface Props {
   monday: Date;
   catalog: TagCatalog;
   navigation: ReactNode;
+  actions: ReactNode;
+  calendar: boolean;
+  readOnly: boolean;
+  columns: ReturnType<typeof useColumnWidths>;
+  selected: string[];
+  setSelected: Dispatch<SetStateAction<string[]>>;
 }
 
-export function WeekBoard({ monday, catalog, navigation }: Props) {
+export function WeekBoard({ monday, catalog, navigation, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
   const dates = WEEKDAYS.map((_, index) => localDateKey(addDays(monday, index)));
   const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
   const today = useToday();
@@ -31,23 +47,75 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
   const deferFocus = useRef(false);
   const ready = week.rows !== null && catalog.ready;
   const tagById = new Map(catalog.tags.map(tag => [tag.id, tag]));
-  const usedIds = new Set((week.rows ?? [])
-    .filter(({ block, motion }) => motion !== 'leave' && !week.drafts.current.has(block.id))
-    .flatMap(({ block }) => block.tags));
-  const weekTags = catalog.tags.filter(tag => usedIds.has(tag.id));
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const active = selectedTags.filter(id => usedIds.has(id) && tagById.has(id));
-  if (active.length !== selectedTags.length) setSelectedTags(active);
+  const previousTags = useRef(catalog.tags);
+  const [tagMenu, setTagMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const menuTag = tagMenu ? tagById.get(tagMenu.id) : undefined;
+  const hasTagged = week.rows?.some(row => row.motion !== 'leave' && row.block.tags.some(id => tagById.has(id))) ?? false;
+  const active = selected.filter(id => id === NO_TAG_FILTER ? hasTagged : tagById.has(id));
+  useLayoutEffect(() => {
+    if (ready && active.length !== selected.length) setSelected(active);
+  }, [ready, active, selected, setSelected]);
+
+  useLayoutEffect(() => {
+    for (const tag of previousTags.current) {
+      if (!tagById.has(tag.id)) week.forgetTag(tag.id);
+    }
+    previousTags.current = catalog.tags;
+    if (tagMenu && !menuTag) setTagMenu(null);
+  }, [catalog.tags, tagMenu, menuTag]);
 
   function toggleFilter(id: string) {
-    setSelectedTags(current => current.includes(id) ? current.filter(tag => tag !== id) : [...current, id]);
+    setSelected(current => current.includes(id) ? current.filter(tag => tag !== id) : [...current, id]);
   }
+
+  function inCalendar(block: Block) {
+    // 다른 탭이 보기를 바꿔도 편집기의 blur 저장이 끝나기 전에는 행을 남겨 둔다.
+    return calendar && isTimed(block) && !week.drafts.current.has(block.id)
+      && !(focus?.mode === 'edit' && focus.blockId === block.id);
+  }
+  const hours = calendarHours((week.rows ?? []).filter(row => row.motion !== 'leave' && inCalendar(row.block)).map(row => row.block));
+
+  function openSettings(source: Block, input: string, x: number, y: number) {
+    if (readOnly) return;
+    const editor = document.activeElement;
+    if (editor instanceof HTMLElement && editor.dataset.mode === 'edit' && editor.dataset.blockId !== source.id) editor.blur();
+    const parsed = extractTags(input);
+    const existing = source.tags.flatMap(id => tagById.get(id)?.name ?? []);
+    setSettings({ block: savedContent(source, parsed.text), names: [...new Set([...existing, ...parsed.names])], x, y });
+  }
+
+  useLayoutEffect(() => {
+    const editor = document.activeElement;
+    if (calendar && editor instanceof HTMLElement && editor.dataset.mode === 'edit'
+      && editor.dataset.type === 'timeline') editor.blur();
+  }, [calendar]);
+
+  useLayoutEffect(() => { syncTimeChipWidth(grid.current); });
+  useLayoutEffect(() => {
+    const sync = () => syncTimeChipWidth(grid.current);
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    document.fonts.addEventListener('loadingdone', sync);
+    return () => {
+      observer.disconnect();
+      document.fonts.removeEventListener('loadingdone', sync);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!readOnly) return;
+    const editor = document.activeElement;
+    if (editor instanceof HTMLElement && editor.dataset.mode === 'edit') editor.blur();
+    setFocus(null);
+    setSettings(null);
+    setTagMenu(null);
+  }, [readOnly]);
 
   const displayed = new Map<string, Record<SectionType, WeekRow[]>>(dates.map(date => [
     date, { event: [], checklist: [], timeline: [], memo: [] },
   ]));
   for (const row of week.rows ?? []) {
-    if (active.length && !row.block.tags.some(id => active.includes(id))) continue;
+    const tags = row.block.tags.filter(id => tagById.has(id));
+    if (active.length && !(tags.length ? tags.some(id => active.includes(id)) : active.includes(NO_TAG_FILTER))) continue;
     displayed.get(row.block.date)?.[row.block.type].push(row);
   }
   for (const groups of displayed.values()) {
@@ -55,7 +123,7 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
   }
 
   function liveBlocks(date: string, section: SectionType) {
-    return displayed.get(date)![section].filter(row => row.motion !== 'leave').map(row => row.block);
+    return displayed.get(date)![section].filter(row => row.motion !== 'leave' && !inCalendar(row.block)).map(row => row.block);
   }
 
   function vertical(position: BlockFocus, step: number, updated?: Block) {
@@ -81,7 +149,7 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
   }, [focusVisible]);
 
   useLayoutEffect(() => {
-    if (settings || !focus || focus.caret === 'native') return;
+    if (readOnly || settings || tagMenu || !focus || focus.caret === 'native') return;
     const target = focus.blockId === null
       ? grid.current?.querySelector<HTMLElement>(`[data-add-date="${focus.date}"][data-add-section="${focus.section}"]`)
       : grid.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(focus.blockId)}"]`);
@@ -98,11 +166,11 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
       return () => window.clearTimeout(timer);
     }
     activate();
-  }, [focus, settings]);
+  }, [focus, settings, tagMenu, readOnly]);
 
   function add(date: string, section: SectionType, anchor?: InsertionPoint) {
-    if (!ready) return;
-    choose(editBlock(week.insert(date, section, active, anchor), 'end'));
+    if (!ready || readOnly) return;
+    choose(editBlock(week.insert(date, section, active.filter(id => id !== NO_TAG_FILTER), anchor), 'end'));
   }
 
   function finish(block: Block, text: string, action: Finish) {
@@ -140,7 +208,7 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
 
   useLayoutEffect(() => {
     function keyDown(event: KeyboardEvent) {
-      if (settings || !ready || focus?.mode === 'edit' || event.defaultPrevented || usesNativeKeys(event)) return;
+      if (readOnly || document.querySelector('dialog[open]') || settings || !ready || focus?.mode === 'edit' || event.defaultPrevented || usesNativeKeys(event)) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
         if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
@@ -197,11 +265,15 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
     <>
       <nav className={styles.toolbar} aria-label="주 이동 및 태그 필터">
         {navigation}
-        <TagFilters tags={weekTags} active={active} onToggle={toggleFilter} />
+        <TagFilters tags={catalog.tags} active={active} onToggle={toggleFilter} showUntagged={hasTagged}
+          onSettings={readOnly ? undefined : (tag, x, y) => setTagMenu({ id: tag.id, x, y })} />
+        {actions}
       </nav>
       <div className={styles.viewport}>
         {(week.error || catalog.error) && <p role="alert">{week.error || catalog.error}</p>}
-        <div className={styles.week} ref={grid} aria-busy={!ready}>
+        <div className={styles.week} ref={grid} aria-busy={!ready} data-read-only={readOnly || undefined}
+          data-resized={Boolean(columns.widths) || undefined} style={columns.widths
+            ? { gridTemplateColumns: columns.widths.map(w => w + 'px').join(' ') } : undefined}>
           {WEEKDAYS.map((weekday, index) => {
             const date = dates[index];
             const dayStyle = { '--day-color': `var(--${weekday.toLowerCase()})` } as CSSProperties;
@@ -215,11 +287,15 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
                   </time>
                 </header>
                 {SECTION_TYPES.map(section => {
-                  const rows = displayed.get(date)![section];
-                  const empty = rows.every(row => row.motion === 'leave');
+                  const group = displayed.get(date)![section];
+                  const rows = group.filter(row => !inCalendar(row.block));
+                  const timed = group.filter(row => inCalendar(row.block) && row.motion !== 'leave').map(row => row.block);
+                  const empty = !timed.length && rows.every(row => row.motion === 'leave');
                   return (
                     <div key={section} role="group" aria-label={SECTION_LABELS[section]}
                       data-section={section} className={styles.group}>
+                      {section === 'timeline' && calendar && <TimelineCalendar blocks={timed} tags={tagById}
+                        hours={hours} readOnly={readOnly} onOpen={(block, x, y) => openSettings(block, displayText(block), x, y)} />}
                       {rows.map(({ block, motion }) => (
                         <Fragment key={block.id}>
                           {motion !== 'leave' && section !== 'timeline' && (
@@ -234,43 +310,43 @@ export function WeekBoard({ monday, catalog, navigation }: Props) {
                               }
                             }}>
                             <div className={styles.clip}>
-                              <BlockEditor block={block} exiting={motion === 'leave'}
+                              <BlockEditor block={block} exiting={motion === 'leave'} readOnly={readOnly}
                                 focus={focus?.blockId === block.id ? focus : null} onFocus={choose}
                                 tags={block.tags.flatMap(id => tagById.get(id) ?? [])}
                                 onDetach={id => {
-                                  const hidesBlock = active.includes(id)
-                                    && !block.tags.some(other => other !== id && active.includes(other));
+                                  const remaining = block.tags.filter(other => other !== id && tagById.has(other));
+                                  const hidesBlock = active.length > 0 && !(remaining.length
+                                    ? remaining.some(other => active.includes(other)) : active.includes(NO_TAG_FILTER));
                                   if (hidesBlock && focus?.mode === 'edit' && focus.blockId === block.id
                                     && document.activeElement instanceof HTMLElement) document.activeElement.blur();
                                   week.detachTag(id, block.id);
                                 }}
                                 settingsOpen={settings?.block.id === block.id}
-                                onSettings={(source, input, x, y) => {
-                                  const active = document.activeElement;
-                                  if (active instanceof HTMLElement && active.dataset.mode === 'edit'
-                                    && active.dataset.blockId !== source.id) active.blur();
-                                  const parsed = extractTags(input);
-                                  const existing = source.tags.flatMap(id => tagById.get(id)?.name ?? []);
-                                  setSettings({ block: savedContent(source, parsed.text),
-                                    names: [...new Set([...existing, ...parsed.names])], x, y });
-                                }}
+                                onSettings={openSettings}
                                 onFinish={finish} onToggle={week.toggleChecked} />
                             </div>
                           </div>
                         </Fragment>
                       ))}
-                      <InsertButton date={date} section={section} empty={empty} disabled={!ready}
+                      <InsertButton date={date} section={section} empty={empty} disabled={!ready || readOnly}
                         onInsert={() => add(date, section)}
                         selected={focus?.date === date && focus.section === section && focus.blockId === null} />
                     </div>
                   );
                 })}
+                <div className={styles.resizer} title="요일 너비 조절" onPointerDown={e => columns.start(e, index)}
+                  onPointerMove={columns.move} onPointerUp={columns.end} onPointerCancel={columns.cancel}
+                  onLostPointerCapture={columns.cancel} />
               </section>
             );
           })}
         </div>
       </div>
-      {settings && <BlockSettings target={settings} tags={weekTags} onClose={() => setSettings(null)}
+      {menuTag && tagMenu && !readOnly && <TagSettings tag={menuTag} x={tagMenu.x} y={tagMenu.y}
+        onUpdate={catalog.update} onClose={() => setTagMenu(null)} onDelete={async () => {
+          if (await catalog.remove(menuTag.id)) setTagMenu(null);
+        }} />}
+      {settings && !readOnly && <BlockSettings target={settings} tags={catalog.tags} onClose={() => setSettings(null)}
         onApply={(updated, names) => {
           const original = week.rows?.find(row => row.block.id === updated.id)?.block;
           if (!original) return;

@@ -55,6 +55,21 @@ export function setCaret(editor: HTMLElement, caret: Exclude<Caret, 'native'>) {
   selection?.addRange(range);
 }
 
+export function flattenKeepingCaret(editor: HTMLElement) {
+  if (!editor.firstElementChild) return;
+  const selection = window.getSelection();
+  let caret: number | 'end' = 'end';
+  if (selection?.focusNode && editor.contains(selection.focusNode)) {
+    const before = document.createRange();
+    before.selectNodeContents(editor);
+    before.setEnd(selection.focusNode, selection.focusOffset);
+    caret = before.toString().length;
+  }
+  const text = editor.textContent;
+  editor.textContent = editorText(text ?? '');
+  if (document.activeElement === editor) setCaret(editor, caret);
+}
+
 export function clickedOffset(editor: HTMLElement, x: number, y: number): number | null {
   const bounds = document.createRange();
   bounds.selectNodeContents(editor);

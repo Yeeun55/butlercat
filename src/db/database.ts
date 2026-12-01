@@ -22,6 +22,7 @@ export interface Tag {
   id: string;
   name: string;
   color: string;
+  icon?: string;
 }
 
 const BASE_SCHEMA_VERSION = 1;

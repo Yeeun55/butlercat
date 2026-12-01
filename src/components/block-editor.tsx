@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { Check, X } from 'lucide-react';
 import { displayText, SECTION_LABELS, timelineProblem } from '../utils/block-content';
 import type { Block, Tag } from '../db/database';
-import { clickedOffset, editBlock, editorText, isCompositionKey, leavesEditor, readEditorText, selectBlock, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
-import { EVENT_ICONS } from '../utils/event-options';
+import { clickedOffset, editBlock, editorText, flattenKeepingCaret, isCompositionKey, leavesEditor, readEditorText, selectBlock, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
+import { eventColor, EVENT_ICONS } from '../utils/event-options';
 import { extractTags, tagStyle } from '../utils/tags';
 import tagStyles from './tags.module.css';
 import styles from './week-view.module.css';
@@ -13,6 +13,7 @@ interface Props {
   tags: Tag[];
   onDetach: (id: string) => void;
   exiting: boolean;
+  readOnly: boolean;
   settingsOpen: boolean;
   onSettings: (block: Block, text: string, x: number, y: number) => void;
   focus: BlockFocus | null;
@@ -21,7 +22,7 @@ interface Props {
   onFinish: (block: Block, text: string, action: Finish) => void;
 }
 
-export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle, tags, onDetach, settingsOpen, onSettings }: Props) {
+export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, onDetach, settingsOpen, onSettings }: Props) {
   const editor = useRef<HTMLDivElement>(null);
   const finished = useRef(false);
   const mode = focus?.mode;
@@ -52,23 +53,32 @@ export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle
   }, [mode, block.type, settingsOpen]);
 
   useLayoutEffect(() => {
-    if (mode === 'edit') {
-      finished.current = false;
-      return;
-    }
     const node = editor.current;
     if (!node || exiting) return;
-    // 줄바꿈이 남긴 여러 노드를 합쳐 다음 클릭의 글자 위치를 정확히 복원한다.
-    const display = editorText(text);
-    if (node.textContent !== display || node.childNodes.length > 1 || node.firstElementChild) {
-      node.textContent = display;
+    if (mode === 'edit') {
+      finished.current = false;
+      flattenKeepingCaret(node);
+      return;
     }
-  }, [text, mode, exiting]);
+    if (block.type === 'timeline' && block.start && block.end) {
+      const chip = document.createElement('span');
+      chip.className = styles.timeChip;
+      chip.textContent = block.start + ' ~ ' + block.end;
+      const separator = document.createElement('span');
+      separator.className = styles.timeSeparator;
+      separator.textContent = ' | ';
+      node.replaceChildren(chip, separator, document.createTextNode(block.text));
+      return;
+    }
+    const display = editorText(text);
+    if (node.textContent !== display || node.childNodes.length > 1 || node.firstElementChild) node.textContent = display;
+  }, [text, mode, exiting, block.type, block.start, block.end, block.text]);
 
   useLayoutEffect(() => {
     const node = editor.current;
     if (mode !== 'select' || !node) return;
     function startEditing() {
+      if (node) flattenKeepingCaret(node);
       onFocus(editBlock(block, 'native'));
     }
     function beforeInput(event: InputEvent) {
@@ -95,11 +105,19 @@ export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle
     onFinish(block, readEditorText(editor.current), action);
   }
 
+  useLayoutEffect(() => {
+    if (!readOnly || mode !== 'edit' || finished.current) return;
+    if (!validate()) finish('cancel');
+    else finish('blur');
+    editor.current?.blur();
+  }, [readOnly]);
+
   function keyDown(event: ReactKeyEvent<HTMLDivElement>) {
     if (event.key === 'Tab' && !validate()) {
       event.preventDefault();
       return;
     }
+    if (readOnly) return;
     if (mode && block.type === 'checklist' && event.key === 'Enter' && event.ctrlKey
       && !event.altKey && !event.shiftKey && !event.metaKey && !isCompositionKey(event.nativeEvent)) {
       event.preventDefault();
@@ -130,9 +148,10 @@ export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle
     <>
     <div className={styles.block} data-type={block.type} data-mode-style={mode}
       data-invalid={Boolean(issue) || undefined}
-      style={block.type === 'event' ? { ...(tags[0] ? tagStyle(tags[0].color) : {}), backgroundColor: block.color } : undefined}
-      onMouseDownCapture={e => { if (e.button === 2) e.preventDefault(); }}
+      style={block.type === 'event' ? { ...(tags[0] ? tagStyle(tags[0].color) : {}), backgroundColor: eventColor(block.color) } : undefined}
+      onMouseDownCapture={e => { if (!readOnly && e.button === 2) e.preventDefault(); }}
       onContextMenu={e => {
+        if (readOnly) return;
         e.preventDefault();
         if (validate()) onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, e.clientX, e.clientY);
       }}>
@@ -141,7 +160,7 @@ export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle
         <button type="button" role="checkbox" className={styles.check} aria-checked={Boolean(block.checked)}
           tabIndex={-1} aria-label="완료 전환" title="완료 전환"
           onMouseDown={event => event.preventDefault()} onClick={() => onToggle(block)}>
-          {block.checked && <Check size="100%" strokeWidth={3} aria-hidden="true" />}
+          {block.checked && <Check size={10} strokeWidth={3} aria-hidden="true" />}
         </button>
       )}
       <div ref={editor} aria-invalid={Boolean(issue) || undefined}
@@ -151,7 +170,7 @@ export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle
         data-block-id={block.id} data-mode={mode} data-armed={mode === 'select' ? '' : undefined}
         onKeyDown={keyDown} onBlur={() => { if (mode === 'edit' && !settingsOpen) finish('blur'); }}
         onMouseDown={event => {
-          if (event.button !== 0 || mode === 'edit') return;
+          if (readOnly || event.button !== 0 || mode === 'edit') return;
           event.preventDefault();
           const offset = clickedOffset(event.currentTarget, event.clientX, event.clientY);
           if (document.activeElement !== event.currentTarget && document.activeElement instanceof HTMLElement) {
@@ -166,8 +185,8 @@ export function BlockEditor({ block, exiting, focus, onFocus, onFinish, onToggle
           {tags.map(tag => (
             <button type="button" key={tag.id} className={tagStyles.dot} style={tagStyle(tag.color)}
               title={tag.name} aria-label={tag.name + ' 태그 떼기'} tabIndex={-1}
-              onMouseDown={event => event.preventDefault()} onClick={() => onDetach(tag.id)}>
-              <X size={10} aria-hidden="true" />
+              disabled={readOnly} onMouseDown={event => event.preventDefault()} onClick={() => onDetach(tag.id)}>
+              <X size={10} strokeWidth={3} aria-hidden="true" />
             </button>
           ))}
         </div>

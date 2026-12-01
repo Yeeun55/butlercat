@@ -34,3 +34,16 @@ export function writeTaggedBlock(block: Block, created: Tag[]) {
     await db.blocks.put({ ...block, tags: block.tags.filter((_, index) => existing[index]) });
   });
 }
+
+export function writeTag(tag: Tag) {
+  return db.tags.put(tag);
+}
+
+export function deleteTag(id: string) {
+  return db.transaction('rw', db.tags, db.blocks, async () => {
+    await db.blocks.filter(block => block.tags.includes(id)).modify(block => {
+      block.tags = block.tags.filter(tagId => tagId !== id);
+    });
+    await db.tags.delete(id);
+  });
+}

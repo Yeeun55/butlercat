@@ -9,7 +9,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 12px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -20,11 +20,12 @@
   height: var(--button-size);
   padding: 0;
   border: 0;
-  border-radius: 4px;
-  color: var(--text);
+  border-radius: 6px;
+  color: var(--muted);
+  flex-shrink: 0;
   background: transparent;
   cursor: pointer;
-  transition: background-color var(--time-fast) var(--ease), transform var(--time-fast) var(--ease);
+  transition: color var(--time-fast) var(--ease), background-color var(--time-fast) var(--ease), transform var(--time-fast) var(--ease);
 }
 
 .toolbar > button:active {
@@ -32,6 +33,7 @@
 }
 
 .toolbar > button:hover {
+  color: var(--text);
   background: var(--hover);
 }
 
@@ -49,27 +51,30 @@
 
 .week {
   display: grid;
-  grid-template-columns: repeat(7, minmax(150px, 1fr));
+  grid-template-columns: repeat(7, minmax(120px, 1fr));
   flex: 1;
   width: 100%;
-  min-width: calc(7 * 150px + 6 * 24px + 2 * 16px);
+  min-width: calc(7 * 120px + 6 * 24px + 2 * 16px);
   gap: 24px;
   padding: 16px;
 }
 
 .header {
-  margin-bottom: 6px;
-  padding-bottom: 8px;
+  margin: 0;
+  padding: 0;
 }
 
 .weekday {
   margin: 0;
   color: var(--day-color);
+  line-height: 1.3;
   font-size: 20px;
   font-weight: 600;
 }
 
 .date {
+  margin-top: 4px;
+  padding-bottom: 12px;
   display: block;
   font-size: 11px;
   color: var(--muted);
@@ -81,12 +86,13 @@
 }
 
 .week > section {
+  position: relative;
   --block-inset: 6px;
-  --block-gap: 3px;
-  --block-symbol-size: var(--icon-size);
-  --checkbox-size: 11px;
+  --block-gap: 4px;
+  --block-symbol-size: 10px;
+  --checkbox-size: 14px;
   --editor-padding-y: 3px;
-  --section-gap: 6px;
+  --section-gap: 4px;
   min-width: 0;
   animation: change-week var(--time-slow) var(--ease);
 }
@@ -128,12 +134,11 @@
 }
 
 .block {
-  /* 한글 글자가 차지하는 높이에 맞춰 첫 줄의 시각 중심을 조금 올린다. */
-  --symbol-top: calc(var(--editor-padding-y) + (1lh - var(--block-symbol-size)) / 2 - 1.5px);
+  --symbol-top: calc(var(--editor-padding-y) + (1lh - var(--block-symbol-size)) / 2);
   display: flex;
   align-items: flex-start;
   position: relative;
-  border-radius: 4px;
+  border-radius: 6px;
   transition: background-color var(--time-fast) var(--ease), box-shadow var(--time-fast) var(--ease);
 }
 
@@ -142,7 +147,7 @@
   min-width: 0;
   padding: var(--editor-padding-y) var(--block-inset);
   min-height: calc(1.5em + 6px);
-  border-radius: 4px;
+  border-radius: 6px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   outline: none;
@@ -154,7 +159,7 @@
 }
 
 .block[data-mode-style='select'] {
-  box-shadow: inset 0 0 0 1px var(--selection-border);
+  background: var(--selection);
 }
 
 .editor[data-armed] {
@@ -166,7 +171,8 @@
 }
 
 .slot {
-  --open-height: 14px;
+  --open-height: 22px;
+  --closed-height: var(--block-gap);
   --slot-duration: var(--time-normal);
   --reveal-delay: 80ms;
   position: relative;
@@ -174,10 +180,6 @@
   height: var(--closed-height, 0px);
   margin-inline: calc(-1 * var(--block-inset));
   transition: height var(--slot-duration) var(--ease);
-}
-
-.motion + .slot:not([data-bottom]) {
-  --closed-height: var(--block-gap);
 }
 
 .slot[data-bottom] {
@@ -188,7 +190,7 @@
 .slot::before {
   content: '';
   position: absolute;
-  inset: -2px var(--block-inset) -3px;
+  inset: 0 var(--block-inset) -3px;
 }
 
 .slot[data-bottom]::before {
@@ -228,7 +230,7 @@
   inset: 4px 0;
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--hover);
   color: var(--muted);
   opacity: 0;
@@ -236,9 +238,9 @@
 }
 
 .slot:not([data-bottom]) .addFace {
-  inset: 3px var(--block-inset);
-  background: var(--soft-hover);
-  transition-duration: var(--slot-duration);
+  inset: 4px 0;
+  border-radius: 4px;
+  background: var(--hover);
 }
 
 .slot:hover .addFace,
@@ -256,11 +258,12 @@
   border-top: 1px solid var(--line);
 }
 
-.group[data-section='timeline'] .motion + .motion {
+.group[data-section='timeline'] .motion {
   margin-top: var(--block-gap);
 }
 
 .slot[data-bottom] .addFace {
+  inset: 0;
   justify-items: start;
   padding-inline: var(--block-inset);
 }
@@ -271,7 +274,7 @@
 
 .slot[data-empty]:not(:hover):not([data-selected]) .addFace {
   opacity: 0.35;
-  color: var(--text);
+  color: var(--muted);
   background: transparent;
 }
 
@@ -282,7 +285,7 @@
 
 .check {
   position: absolute;
-  top: calc(var(--editor-padding-y) + (1lh - var(--checkbox-size)) / 2 - 1px);
+  top: calc(var(--editor-padding-y) + (1lh - var(--checkbox-size)) / 2);
   left: var(--block-inset);
   z-index: 1;
   display: grid;
@@ -290,9 +293,9 @@
   width: var(--checkbox-size);
   height: var(--checkbox-size);
   padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: var(--icon-light);
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  background: transparent;
   font: inherit;
   cursor: pointer;
 }
@@ -304,12 +307,13 @@
 }
 
 .check[aria-checked='true'] {
-  background: var(--icon-ink);
+  border-color: var(--text);
+  background: var(--text);
   color: var(--background);
 }
 
 .editor[data-type='checklist'] {
-  padding-left: calc(2 * var(--block-inset) + var(--block-symbol-size));
+  padding-left: calc(var(--block-inset) + var(--checkbox-size) + 6px);
 }
 
 .editor[data-checked='true'] {
@@ -317,16 +321,13 @@
   color: var(--muted);
 }
 
-.eventIcon {
+.eventIcon:global(.planner-icon) {
+  --icon-size: 10px;
   flex: none;
   width: var(--block-symbol-size);
   height: var(--block-symbol-size);
   margin: var(--symbol-top) 0 0 var(--block-inset);
   pointer-events: none;
-}
-
-.block[data-invalid] {
-  box-shadow: inset 0 0 0 1px var(--sun);
 }
 
 .timeError {
@@ -344,3 +345,34 @@
 .block[data-invalid] .editor {
   animation: time-warning var(--time-slow) ease-in-out;
 }
+
+.toolbar > button :global(.planner-icon) { --icon-size: 16px; }
+.resetButton { order: 1; margin-left: auto; }
+.modeButton { order: 2; margin-left: auto; }
+.settingsButton { order: 3; }
+.toolbar:has(> .resetButton) > .modeButton { margin-left: 0; }
+.slot[data-bottom] :global(.planner-icon) { --icon-size: 14px; }
+.slot:not([data-bottom]) :global(.planner-icon) { --icon-size: 12px; }
+.slot[data-selected] .addFace { color: var(--text); }
+.check:hover { border-color: var(--text); }
+.block[data-type='event'][data-mode-style='select'] { box-shadow: inset 0 0 0 1.5px var(--selection-border); }
+.block[data-type='event'][data-mode-style='edit'] { box-shadow: inset 0 0 0 1px var(--strong-line); }
+.block[data-type][data-invalid] { box-shadow: inset 0 0 0 1px var(--sun); }
+.week[data-read-only] .slot { pointer-events: none; }
+.week[data-read-only] .addFace { visibility: hidden; }
+.week[data-resized] { width: max-content; min-width: 0; }
+.resizer {
+  position: absolute; top: 0; bottom: 0; right: -16px; width: 8px;
+  cursor: col-resize; touch-action: none; user-select: none;
+}
+.resizer:hover::after, .resizer:active::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 50%;
+  width: 1px; background: var(--selection-border);
+}
+.timeChip {
+  display: inline-block; min-width: var(--time-chip-width, 0px); padding: 0 2px; margin-right: 5px;
+  background: var(--hover); color: var(--muted); border-radius: 3px; font-size: 10px;
+  letter-spacing: -0.02em; line-height: 1.6; text-align: center;
+  font-variant-numeric: tabular-nums; vertical-align: 1px; white-space: nowrap;
+}
+.timeSeparator { display: none; }

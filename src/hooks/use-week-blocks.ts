@@ -86,6 +86,11 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
     }
   }
 
+  function forgetTag(id: string) {
+    setRows(current => current?.map(row => row.block.tags.includes(id)
+      ? { ...row, block: { ...row.block, tags: row.block.tags.filter(tag => tag !== id) } } : row) ?? null);
+  }
+
   function toggleChecked(block: Block) {
     const checked = !block.checked;
     setRows(current => current?.map(row => row.block.id === block.id
@@ -106,5 +111,5 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
     });
   }
 
-  return { rows, drafts, error, insert, save, saveSettings, detachTag, toggleChecked, remove, finishMotion };
+  return { rows, drafts, error, insert, save, saveSettings, detachTag, forgetTag, toggleChecked, remove, finishMotion };
 }

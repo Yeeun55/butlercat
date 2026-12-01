@@ -1,0 +1,14 @@
+.calendar { display:grid; grid-template-columns:18px minmax(0,1fr); }
+.axis { color:var(--strong-line); font-size:9px; font-variant-numeric:tabular-nums; }
+.axis div { height:32px; }
+.scroll { overflow-x:auto; }
+.surface { position:relative; }
+.line { position:absolute; inset-inline:0; border-top:1px dashed var(--line); opacity:.8; }
+.box {
+  position:absolute; display:flex; flex-direction:column; align-items:stretch; overflow:hidden;
+  border:0; border-radius:6px; padding:3px 6px; text-align:left; font:inherit; cursor:pointer;
+  color:var(--tag-text,var(--text)); background:var(--tag-bg,var(--hover)); box-shadow:0 0 0 1px var(--background);
+}
+.box:disabled { cursor:default; opacity:1; }
+.box strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; font-weight:600; }
+.box small { font-size:10px; opacity:.8; white-space:nowrap; }

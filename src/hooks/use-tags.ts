@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
-import type { Tag } from '../db/database';
-import { readTagCatalog } from '../db/tag-storage';
+import { writeInOrder, type Tag } from '../db/database';
+import { deleteTag, readTagCatalog, writeTag } from '../db/tag-storage';
 import { TAG_COLORS } from '../utils/tags';
 
 export function useTags() {
@@ -56,7 +56,33 @@ export function useTags() {
     return { ids, created };
   }
 
-  return { tags, ready, error, resolve };
+  async function update(tag: Tag) {
+    const previous = catalog.current.get(tag.id);
+    catalog.current.set(tag.id, tag);
+    publish();
+    try {
+      await writeInOrder(() => writeTag(tag));
+    } catch {
+      if (previous) catalog.current.set(tag.id, previous);
+      publish();
+      setError('태그 설정을 저장할 수 없습니다.');
+    }
+  }
+
+  async function remove(id: string) {
+    try {
+      await writeInOrder(() => deleteTag(id));
+      catalog.current.delete(id);
+      pending.current.delete(id);
+      publish();
+      return true;
+    } catch {
+      setError('태그를 삭제할 수 없습니다.');
+      return false;
+    }
+  }
+
+  return { tags, ready, error, resolve, update, remove };
 }
 
 export type TagCatalog = ReturnType<typeof useTags>;

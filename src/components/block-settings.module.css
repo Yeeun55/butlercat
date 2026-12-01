@@ -69,3 +69,20 @@
 .timeRange:has(input[aria-invalid='true']) {
   animation: shake var(--time-slow) ease-in-out;
 }
+
+.panel .tagInput { width: 96px; height: 18px; padding: 0 4px; font-size: 11px; }
+.choices, .sizes { display: grid; gap: 4px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.sizes { grid-template-columns: repeat(7,minmax(0,1fr)); }
+.choices button, .sizes button, .confirm button {
+  font: inherit; padding: 4px; color: var(--text); background: transparent;
+  border: 1px solid var(--line); border-radius: 4px;
+}
+.choices [aria-pressed='true'], .sizes [aria-pressed='true'] { background: var(--selection); border-color: var(--selection-border); }
+.switchRow, .tagHeading { display:flex; align-items:center; justify-content:space-between; width:100%; }
+.switchRow { padding: 2px 0; border:0; background:transparent; font:inherit; color:var(--text); }
+.switchRow span { width:26px; height:16px; border-radius:8px; background:var(--strong-line); padding:2px; }
+.switchRow span::before { content:''; display:block; width:12px; height:12px; border-radius:50%; background:white; }
+.switchRow[aria-checked='true'] span { background:var(--selection-border); }
+.switchRow[aria-checked='true'] span::before { transform:translateX(10px); }
+.confirm div { display:flex; justify-content:flex-end; gap:4px; margin-top:8px; }
+.confirm .danger { background:var(--sun); color:white; }

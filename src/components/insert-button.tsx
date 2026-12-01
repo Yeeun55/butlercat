@@ -1,4 +1,4 @@
-import { CalendarDays, SquareCheck, Clock, StickyNote } from 'lucide-react';
+import { Plus, CalendarDays, SquareCheck, Clock, StickyNote } from 'lucide-react';
 import type { SectionType } from '../db/database';
 import { SECTION_LABELS } from '../utils/block-content';
 import styles from './week-view.module.css';
@@ -16,7 +16,7 @@ interface Props {
 }
 
 export function InsertButton({ date, section, empty, before, selected, disabled, onInsert }: Props) {
-  const Icon = ICONS[section];
+  const Icon = before ? Plus : ICONS[section];
   const label = SECTION_LABELS[section] + ' 추가';
   return (
     <div className={styles.slot} data-bottom={before ? undefined : ''}
@@ -31,7 +31,7 @@ export function InsertButton({ date, section, empty, before, selected, disabled,
           onInsert();
         }}>
         <span className={styles.addFace} aria-hidden="true">
-          {!before && <Icon className="planner-icon" />}
+          <Icon className="planner-icon" />
         </span>
       </button>
     </div>

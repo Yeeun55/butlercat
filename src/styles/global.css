@@ -1,4 +1,20 @@
+@font-face {
+  font-family: 'EarlyFontDiary';
+  src: url('https://cdn.jsdelivr.net/npm/@noonnu/early-font-diary@0.1.0/fonts/earlyfontdiary-normal.woff2') format('woff2');
+  font-weight: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'ChangwonDangamRounded';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/2511-1@1.0/ChangwonDangamRound-Regular.woff2') format('woff2');
+  font-weight: normal;
+  font-display: swap;
+}
+
 :root {
+  --font-body: 'Pretendard Variable', Pretendard, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  --font-size: 13px;
   --background: #ffffff;
   --text: #37352f;
   --muted: #9b9a97;
@@ -11,23 +27,23 @@
   --soft-hover: #f7f7f5;
   --selection: rgba(35, 131, 226, 0.14);
   --selection-border: rgba(35, 131, 226, 0.6);
-  --event-background: #e3eefa;
-  --tag-blue-bg: #e3eefa;
+  --event-background: #ebf3fd;
+  --tag-blue-bg: #ebf3fd;
   --tag-blue-text: #2b5f96;
   --tag-blue-dot: #5b9bd5;
-  --tag-green-bg: #e3f1e6;
+  --tag-green-bg: #eaf6ee;
   --tag-green-text: #2f6b45;
   --tag-green-dot: #5fae7b;
-  --tag-orange-bg: #fbe9d7;
+  --tag-orange-bg: #fdf1e5;
   --tag-orange-text: #9a5a1c;
   --tag-orange-dot: #e39b4d;
-  --tag-pink-bg: #f9e3ee;
+  --tag-pink-bg: #fcf0f5;
   --tag-pink-text: #9a3868;
   --tag-pink-dot: #dc6fa3;
-  --tag-purple-bg: #ece4f7;
+  --tag-purple-bg: #f3eefb;
   --tag-purple-text: #66449a;
   --tag-purple-dot: #9a78d0;
-  --tag-yellow-bg: #f8efc9;
+  --tag-yellow-bg: #fcf6df;
   --tag-yellow-text: #7d6510;
   --tag-yellow-dot: #d9b93b;
   --mon: #c4477f;
@@ -41,7 +57,7 @@
   --time-normal: 160ms;
   --time-slow: 220ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  font: 13px/1.5 Pretendard, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  font: var(--font-size)/1.5 var(--font-body);
   color: var(--text);
   background: var(--background);
 }
@@ -70,12 +86,9 @@ body {
   width: var(--icon-size);
   height: var(--icon-size);
   flex: none;
-  color: var(--icon-ink);
-  fill: currentColor;
-  fill-opacity: 0.5;
-  stroke-width: 1.75;
-}
-
-.planner-icon:is(.lucide-heart, .lucide-star, .lucide-flag) {
-  fill-opacity: 1;
+  color: currentColor;
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
