@@ -1,9 +1,8 @@
-import { Fragment, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { BlockSettings, type SettingsTarget } from './block-settings';
 import { InsertButton } from './insert-button';
 import { compareInSection, displayText, savedContent, SECTION_LABELS } from '../utils/block-content';
 import { SECTION_TYPES, type Block, type SectionType } from '../db/database';
-import { useCalendarHourHeight } from '../hooks/use-calendar-hour-height';
 import { useToday } from '../hooks/use-today';
 import { useWeekBlocks, type InsertionPoint, type WeekRow } from '../hooks/use-week-blocks';
 import { addDays, localDateKey, WEEKDAYS } from '../utils/week';
@@ -17,6 +16,7 @@ import { TagSettings } from './tag-settings';
 import { NO_TAG_FILTER, TagFilters } from './tag-filters';
 import styles from './week-view.module.css';
 
+const MIN_CALENDAR_HEIGHT = 80;
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 function syncTimeChipWidth(grid: HTMLElement | null) {
@@ -42,7 +42,9 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
   const dates = WEEKDAYS.map((_, index) => localDateKey(addDays(monday, index)));
   const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
   const today = useToday();
-  const calendarScale = useCalendarHourHeight();
+  const [calendarHeights, setCalendarHeights] = useState<Record<string, number>>({});
+  const resizeListeners = useRef<AbortController | null>(null);
+  useEffect(() => () => resizeListeners.current?.abort(), []);
   const [, refreshFontMetrics] = useReducer((revision: number) => revision + 1, 0);
   const [focus, setFocus] = useState<BlockFocus | null>(null);
   const [settings, setSettings] = useState<SettingsTarget | null>(null);
@@ -76,7 +78,7 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
     return calendar && isTimed(block) && !week.drafts.current.has(block.id)
       && !(focus?.mode === 'edit' && focus.blockId === block.id);
   }
-  const hours = calendarHours((week.rows ?? []).filter(row => row.motion !== 'leave' && inCalendar(row.block)).map(row => row.block));
+
 
   function openSettings(source: Block, input: string, x: number, y: number) {
     if (readOnly) return;
@@ -122,6 +124,51 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
   }
   for (const groups of displayed.values()) {
     groups.timeline.sort((a, b) => compareInSection(a.block, b.block));
+  }
+
+  const dayCalendars = dates.map(date => {
+    const timed = displayed.get(date)!.timeline
+      .filter(row => inCalendar(row.block) && row.motion !== 'leave').map(row => row.block);
+    const fitKey = date + '|' + timed.map(block => block.id + block.start + block.end).join(',');
+    return { timed, fitKey };
+  });
+
+  useLayoutEffect(() => {
+    // 필터를 되돌렸을 때도 지난 높이를 복원하지 않고 다시 자동 맞춤한다.
+    const currentKeys = new Set(dayCalendars.map(day => day.fitKey));
+    if (Object.keys(calendarHeights).some(key => !currentKeys.has(key))) {
+      setCalendarHeights(current => Object.fromEntries(Object.entries(current).filter(([key]) => currentKeys.has(key))));
+    }
+  }, [dayCalendars, calendarHeights]);
+
+  function startCalendarResize(event: ReactPointerEvent<HTMLDivElement>, fitKey: string) {
+    if (event.button !== 0) return;
+    const handle = event.currentTarget;
+    const panel = handle.parentElement?.querySelector<HTMLElement>('[aria-label="시간표"]');
+    if (!panel) return;
+    event.preventDefault();
+    const pointer = event.pointerId;
+    const startHeight = panel.getBoundingClientRect().height;
+    const startY = event.clientY;
+    handle.setPointerCapture(pointer);
+    resizeListeners.current?.abort();
+    const controller = new AbortController();
+    resizeListeners.current = controller;
+    const options = { signal: controller.signal };
+    function move(e: PointerEvent) {
+      if (e.pointerId !== pointer) return;
+      const height = Math.max(MIN_CALENDAR_HEIGHT, Math.round(startHeight + e.clientY - startY));
+      setCalendarHeights(current => current[fitKey] === height ? current : { ...current, [fitKey]: height });
+    }
+    function stop(e: PointerEvent) {
+      if (e.pointerId !== pointer) return;
+      controller.abort();
+      resizeListeners.current = null;
+    }
+    handle.addEventListener('pointermove', move, options);
+    handle.addEventListener('pointerup', stop, options);
+    handle.addEventListener('pointercancel', stop, options);
+    handle.addEventListener('lostpointercapture', stop, options);
   }
 
   function liveBlocks(date: string, section: SectionType) {
@@ -291,14 +338,15 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
                 {SECTION_TYPES.map(section => {
                   const group = displayed.get(date)![section];
                   const rows = group.filter(row => !inCalendar(row.block));
-                  const timed = group.filter(row => inCalendar(row.block) && row.motion !== 'leave').map(row => row.block);
-                  const empty = !timed.length && rows.every(row => row.motion === 'leave');
+                  const { timed, fitKey } = dayCalendars[index];
+                  const showCalendar = section === 'timeline' && calendar;
+                  const empty = (!showCalendar || !timed.length) && rows.every(row => row.motion === 'leave');
                   return (
                     <div key={section} role="group" aria-label={SECTION_LABELS[section]}
-                      data-section={section} className={styles.group}>
-                      {section === 'timeline' && calendar && <TimelineCalendar blocks={timed} tags={tagById}
-                        hours={hours} readOnly={readOnly} hourHeight={calendarScale.hourHeight}
-                        onHourHeight={(height, done) => (done ? calendarScale.save : calendarScale.preview)(height)}
+                      data-section={section} data-calendar={showCalendar || undefined} className={styles.group}>
+                      {showCalendar && <TimelineCalendar key={fitKey} blocks={timed} tags={tagById}
+                        hours={calendarHours(timed)} readOnly={readOnly} isToday={date === today}
+                        viewHeight={calendarHeights[fitKey] ?? null}
                         onOpen={(block, x, y) => openSettings(block, displayText(block), x, y)} />}
                       {rows.map(({ block, motion }) => (
                         <Fragment key={block.id}>
@@ -335,6 +383,8 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
                       <InsertButton date={date} section={section} empty={empty} disabled={!ready || readOnly}
                         onInsert={() => add(date, section)}
                         selected={focus?.date === date && focus.section === section && focus.blockId === null} />
+                      {showCalendar && <div className={styles.calendarResizer} aria-hidden="true" title="끌어서 캘린더 높이 조절"
+                        onPointerDown={event => startCalendarResize(event, fitKey)} />}
                     </div>
                   );
                 })}

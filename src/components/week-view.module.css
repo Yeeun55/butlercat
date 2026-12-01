@@ -376,3 +376,31 @@
   font-variant-numeric: tabular-nums; vertical-align: 1px; white-space: nowrap;
 }
 .timeSeparator { display: none; }
+
+.group[data-section='timeline'] { position: relative; }
+.group[data-calendar] { display: flex; flex-direction: column; }
+.group[data-calendar] > [aria-label='시간표'] { order: 1; margin-top: 4px; }
+
+.calendarResizer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(-1 * var(--section-gap) - 5px);
+  z-index: 3;
+  height: 9px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.calendarResizer::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3.5px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--selection-border);
+  opacity: 0;
+  transition: opacity var(--time-fast) var(--ease);
+}
+.calendarResizer:hover::after, .calendarResizer:active::after { opacity: 1; }

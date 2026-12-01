@@ -2,7 +2,10 @@
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  margin-bottom: 8px;
+  grid-template-rows: max-content;
+  align-content: start;
+  padding-top: 6px;
+  overflow-anchor: none;
 }
 
 .hours {
@@ -22,6 +25,7 @@
 
 .scroller {
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -67,25 +71,29 @@
 .event[data-size='title'] strong { line-height: 1.2; }
 .event[data-size='bar'] { padding: 0; border-radius: 2px; }
 
-.resizer {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -8px;
-  z-index: 3;
-  height: 8px;
-  cursor: row-resize;
-  touch-action: none;
+.calendar[data-scroll] {
+  overflow-y: auto;
+  scrollbar-width: none;
 }
-.resizer::after {
+.calendar[data-scroll]::-webkit-scrollbar { display: none; }
+
+.line, .hours span, .event strong, .event span { pointer-events: none; }
+
+.now {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 50;
+  height: 0;
+  border-top: 1.5px solid var(--sun);
+  pointer-events: none;
+}
+.now::before {
   content: '';
   position: absolute;
   left: 0;
-  right: 0;
-  top: 3.5px;
-  height: 1px;
-  background: var(--selection-border);
-  opacity: 0;
-  transition: opacity var(--time-fast) var(--ease);
+  top: -4.75px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sun);
 }
-.resizer:hover::after, .resizer:active::after { opacity: 1; }
