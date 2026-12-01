@@ -1,8 +1,9 @@
-import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import { Fragment, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
 import { BlockSettings, type SettingsTarget } from './block-settings';
 import { InsertButton } from './insert-button';
 import { compareInSection, displayText, savedContent, SECTION_LABELS } from '../utils/block-content';
 import { SECTION_TYPES, type Block, type SectionType } from '../db/database';
+import { useCalendarHourHeight } from '../hooks/use-calendar-hour-height';
 import { useToday } from '../hooks/use-today';
 import { useWeekBlocks, type InsertionPoint, type WeekRow } from '../hooks/use-week-blocks';
 import { addDays, localDateKey, WEEKDAYS } from '../utils/week';
@@ -41,6 +42,8 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
   const dates = WEEKDAYS.map((_, index) => localDateKey(addDays(monday, index)));
   const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
   const today = useToday();
+  const calendarScale = useCalendarHourHeight();
+  const [, refreshFontMetrics] = useReducer((revision: number) => revision + 1, 0);
   const [focus, setFocus] = useState<BlockFocus | null>(null);
   const [settings, setSettings] = useState<SettingsTarget | null>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -92,13 +95,12 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
 
   useLayoutEffect(() => { syncTimeChipWidth(grid.current); });
   useLayoutEffect(() => {
-    const sync = () => syncTimeChipWidth(grid.current);
-    const observer = new MutationObserver(sync);
+    const observer = new MutationObserver(refreshFontMetrics);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-    document.fonts.addEventListener('loadingdone', sync);
+    document.fonts.addEventListener('loadingdone', refreshFontMetrics);
     return () => {
       observer.disconnect();
-      document.fonts.removeEventListener('loadingdone', sync);
+      document.fonts.removeEventListener('loadingdone', refreshFontMetrics);
     };
   }, []);
   useLayoutEffect(() => {
@@ -247,12 +249,12 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
           else add(focus.date, focus.section);
           break;
         case 'Delete':
+        case 'Backspace':
           if (block) {
             week.remove(block);
             choose(selectBlock(focus.date, focus.section, rows[index + 1] ?? rows[index - 1]));
           }
           break;
-        case 'Backspace': break;
         default: return;
       }
       event.preventDefault();
@@ -295,7 +297,9 @@ export function WeekBoard({ monday, catalog, navigation, actions, calendar, read
                     <div key={section} role="group" aria-label={SECTION_LABELS[section]}
                       data-section={section} className={styles.group}>
                       {section === 'timeline' && calendar && <TimelineCalendar blocks={timed} tags={tagById}
-                        hours={hours} readOnly={readOnly} onOpen={(block, x, y) => openSettings(block, displayText(block), x, y)} />}
+                        hours={hours} readOnly={readOnly} hourHeight={calendarScale.hourHeight}
+                        onHourHeight={(height, done) => (done ? calendarScale.save : calendarScale.preview)(height)}
+                        onOpen={(block, x, y) => openSettings(block, displayText(block), x, y)} />}
                       {rows.map(({ block, motion }) => (
                         <Fragment key={block.id}>
                           {motion !== 'leave' && section !== 'timeline' && (
