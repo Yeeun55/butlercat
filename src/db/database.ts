@@ -1,3 +1,4 @@
+import type { TAG_COLORS } from '../utils/tags';
 import Dexie, { type Table } from 'dexie';
 
 export const SECTION_TYPES = ['event', 'checklist', 'timeline', 'memo'] as const;
@@ -25,10 +26,28 @@ export interface Tag {
   icon?: string;
 }
 
+export interface DayRecord {
+  date: string;
+  statuses: string[];
+  habits: string[];
+  note?: string;
+}
+
+export interface Habit {
+  id: string;
+  emoji: string;
+  name: string;
+  color: typeof TAG_COLORS[number];
+  order: number;
+}
+
+const DAY_SCHEMA_VERSION = 3;
 const BASE_SCHEMA_VERSION = 1;
 const TAG_COLOR_SCHEMA_VERSION = 2;
 
 class ButlercatDatabase extends Dexie {
+  declare days: Table<DayRecord, string>;
+  declare habits: Table<Habit, string>;
   declare blocks: Table<Block, string>;
   declare tags: Table<Tag, string>;
   declare settings: Table<{ key: string; value: number }, string>;
@@ -40,6 +59,7 @@ class ButlercatDatabase extends Dexie {
       tags: 'id, name',
     });
     this.version(TAG_COLOR_SCHEMA_VERSION).stores({ settings: 'key' });
+    this.version(DAY_SCHEMA_VERSION).stores({ days: 'date', habits: 'id, order' });
   }
 }
 

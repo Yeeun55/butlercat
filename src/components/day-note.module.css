@@ -1,0 +1,16 @@
+.note { min-width: 0; overflow-wrap: anywhere; }
+.note textarea, .empty, .preview { min-height: 160px; width: 100%; padding: 6px; }
+.note textarea { display: block; resize: none; overflow: hidden; color: inherit; font: inherit; border: 0; border-radius: 6px; background: var(--soft-hover); outline: none; }
+.empty { display: flex; align-items: flex-start; border: 0; color: var(--muted); background: transparent; opacity: .55; }
+.empty:not(:disabled):hover { opacity: 1; cursor: text; }
+.preview { cursor: text; }
+.preview > :first-child { margin-top: 0; }
+.preview :is(p, ul, ol, pre, blockquote) { margin: .5em 0; }
+.preview :is(ul, ol) { padding-left: 1.6em; }
+.preview ul[data-tasks] { padding-left: 0; list-style: none; }
+.preview input { vertical-align: middle; margin: 0; }
+.preview blockquote { border-left: 2px solid var(--strong-line); padding-left: .7em; color: var(--muted); }
+.preview hr { border: 0; border-top: 1px solid var(--line); }
+.preview code { background: var(--soft-hover); padding: 1px 3px; border-radius: 3px; }
+.preview pre { overflow-x: auto; padding: 6px; background: var(--soft-hover); }
+.preview a { color: inherit; text-decoration: underline; }

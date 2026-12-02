@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CalendarCheck, ChevronLeft, ChevronRight, Eye, PencilLine, RotateCcw, Settings } from 'lucide-react';
+import { CalendarCheck, CalendarRange, ChevronLeft, ChevronRight, Eye, PencilLine, RotateCcw, Settings } from 'lucide-react';
 import { WeekBoard } from './week-board';
 import { AppSettings } from './app-settings';
-import { addDays, DAYS_PER_WEEK, localDateKey, startOfWeek } from '../utils/week';
+import { addDays, dateFromKey, DAYS_PER_WEEK, localDateKey, startOfWeek } from '../utils/week';
+import { usesNativeKeys } from '../utils/block-focus';
+import { useHabits } from '../hooks/use-days';
 import { useTags } from '../hooks/use-tags';
 import { useFont } from '../hooks/use-font';
 import { useFontSize } from '../hooks/use-font-size';
@@ -14,6 +16,8 @@ import styles from './week-view.module.css';
 
 export function WeekView() {
   const [monday, setMonday] = useState(() => startOfWeek(new Date()));
+  const [day, setDay] = useState<string | null>(null);
+  const habits = useHabits();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const catalog = useTags();
@@ -26,28 +30,52 @@ export function WeekView() {
   const ModeIcon = readOnly ? Eye : PencilLine;
   useEffect(() => { if (readOnly) setAnchor(null); }, [readOnly]);
 
+  function openDay(key: string | null) {
+    if (key) setMonday(startOfWeek(dateFromKey(key)));
+    setDay(key);
+  }
+
+  function move(direction: number) {
+    if (day) openDay(localDateKey(addDays(dateFromKey(day), direction)));
+    else setMonday(current => addDays(current, direction * DAYS_PER_WEEK));
+  }
+
+  useEffect(() => {
+    function handleTab(event: KeyboardEvent) {
+      if (event.key !== 'Tab' || event.defaultPrevented || usesNativeKeys(event) || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      void setReadOnly(!readOnly);
+    }
+    window.addEventListener('keydown', handleTab);
+    return () => window.removeEventListener('keydown', handleTab);
+  }, [readOnly, setReadOnly]);
+
+  const prev = day ? '이전 날' : '이전 주';
+  const next = day ? '다음 날' : '다음 주';
+
   return (
     <main className={styles.page} aria-label="주간 할 일">
-      <WeekBoard key={localDateKey(monday)} monday={monday} catalog={catalog} columns={columns}
+      <WeekBoard key={localDateKey(monday)} monday={monday} day={day} onDay={openDay} habits={habits} catalog={catalog} columns={columns}
         calendar={view === 1} readOnly={readOnly} selected={selected} setSelected={setSelected} navigation={<>
-        <button type="button" aria-label="이전 주" title="이전 주" onClick={() => setMonday(current => addDays(current, -DAYS_PER_WEEK))}>
+        <button type="button" aria-label={prev} title={prev} onClick={() => move(-1)}>
           <ChevronLeft className="planner-icon" />
         </button>
-        <button type="button" aria-label="오늘" title="오늘" onClick={() => setMonday(startOfWeek(new Date()))}>
+        <button type="button" aria-label="오늘" title="오늘" onClick={() => day ? openDay(localDateKey(new Date())) : setMonday(startOfWeek(new Date()))}>
           <CalendarCheck className="planner-icon" />
         </button>
-        <button type="button" aria-label="다음 주" title="다음 주" onClick={() => setMonday(current => addDays(current, DAYS_PER_WEEK))}>
+        <button type="button" aria-label={next} title={next} onClick={() => move(1)}>
           <ChevronRight className="planner-icon" />
         </button>
+        {day && <button type="button" aria-label="주 보기" title="주 보기" onClick={() => openDay(null)}><CalendarRange className="planner-icon" /></button>}
       </>} actions={<>
-        {columns.widths && <button className={styles.resetButton} title="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
+        {!day && columns.widths && <button className={styles.resetButton} title="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
           onClick={columns.reset}><RotateCcw className="planner-icon" /></button>}
-        <button className={styles.modeButton} aria-pressed={readOnly} title={readOnly ? '수정 모드로 전환' : '조회 모드로 전환'}
+        <button className={styles.modeButton} aria-pressed={readOnly} title={readOnly ? '수정 모드로 전환 (Tab)' : '조회 모드로 전환 (Tab)'}
           onClick={() => setReadOnly(!readOnly)}><ModeIcon className="planner-icon" /></button>
         <button className={styles.settingsButton} title="설정" aria-label="설정"
           onClick={e => setAnchor(e.currentTarget.getBoundingClientRect())}><Settings className="planner-icon" /></button>
       </>} />
-      {anchor && <AppSettings anchor={anchor} font={font} size={size} view={view} dots={dots}
+      {anchor && <AppSettings habits={habits} anchor={anchor} font={font} size={size} view={view} dots={dots}
         onFont={setFont} onSize={setSize} onView={setView} onDots={setDots} onClose={() => setAnchor(null)} />}
     </main>
   );

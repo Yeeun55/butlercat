@@ -59,32 +59,6 @@
   padding: 16px;
 }
 
-.header {
-  margin: 0;
-  padding: 0;
-}
-
-.weekday {
-  margin: 0;
-  color: var(--day-color);
-  line-height: 1.3;
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.date {
-  margin-top: 4px;
-  padding-bottom: 12px;
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.date[aria-current='date'] {
-  color: var(--text);
-  font-weight: 600;
-}
-
 .week > section {
   position: relative;
   --block-inset: 6px;
@@ -404,3 +378,27 @@
   transition: opacity var(--time-fast) var(--ease);
 }
 .calendarResizer:hover::after, .calendarResizer:active::after { opacity: 1; }
+
+.week[data-day] {
+  display: block;
+  max-width: 1080px;
+  min-width: 0;
+}
+.week[data-day] > section {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: 'header event' 'timeline checklist' 'timeline note';
+  column-gap: 32px;
+  align-items: start;
+}
+.week[data-day] .group[data-section='event'] { grid-area: event; align-self: start; margin-bottom: 8px; }
+.week[data-day] .group[data-section='timeline'] { grid-area: timeline; min-width: 0; }
+.week[data-day] .group[data-section='checklist'] { grid-area: checklist; }
+.dayNote {
+  grid-area: note;
+  min-width: 0;
+  margin-top: var(--section-gap);
+  padding-top: var(--section-gap);
+  border-top: 1px solid var(--line);
+}

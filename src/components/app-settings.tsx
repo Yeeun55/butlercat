@@ -1,9 +1,12 @@
+import type { Habit } from '../db/database';
+import { HabitSettings } from './habit-settings';
 import { FONTS, FONT_SIZES } from '../utils/fonts';
 import { SettingsDialog } from './settings-dialog';
 import styles from './block-settings.module.css';
 
 interface Props {
   anchor: DOMRect;
+  habits: Habit[];
   font: number;
   size: number;
   view: number;
@@ -29,5 +32,6 @@ export function AppSettings(p: Props) {
     </div></fieldset>
     <fieldset><legend>Block</legend><button className={styles.switchRow} role="switch" aria-checked={p.dots}
       onClick={() => p.onDots(!p.dots)}>태그 점 보기<span aria-hidden="true" /></button></fieldset>
+    <fieldset><legend>Habit</legend><HabitSettings habits={p.habits} /></fieldset>
   </SettingsDialog>;
 }

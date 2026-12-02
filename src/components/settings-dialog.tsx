@@ -31,7 +31,7 @@ export function SettingsDialog({ label, x, y, alignRight, onClose, children }: P
   }, [x, y, alignRight]);
   return (
     <dialog ref={panel} className={styles.panel} aria-label={label}
-      onCancel={event => { event.preventDefault(); onClose(); }}
+      onCancel={event => { if (event.target === event.currentTarget) { event.preventDefault(); onClose(); } }}
       onPointerDown={event => {
         const r = event.currentTarget.getBoundingClientRect();
         if (event.target === event.currentTarget && (event.clientX < r.left || event.clientX > r.right

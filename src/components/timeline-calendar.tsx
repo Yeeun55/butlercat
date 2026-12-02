@@ -15,6 +15,9 @@ const EVENT_GAP = 2;
 const TICK_STEPS = [10, 15, 30, 60, 120, 180, 240] as const;
 const MIN_TICK_GAP = 24;
 const LABEL_WIDTH = 34;
+const FILL_BOTTOM_GAP = 16;
+const FILL_MIN_HEIGHT = 240;
+const CALENDAR_PADDING_TOP = 6;
 const FIT_HEIGHT = 360;
 const FIT_MIN_HOUR_HEIGHT = 20;
 const FIT_MAX_HOUR_HEIGHT = 48;
@@ -147,11 +150,12 @@ interface Props {
   tags: Map<string, Tag>;
   readOnly: boolean;
   viewHeight: number | null;
+  fill?: boolean;
   isToday: boolean;
   onOpen: (block: Block, x: number, y: number) => void;
 }
 
-export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, viewHeight, isToday, onOpen }: Props) {
+export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, viewHeight, isToday, fill = false, onOpen }: Props) {
   const now = useNowMinute(isToday);
   const nowHour = Math.floor(now / HOUR);
   const hours = isToday ? {
@@ -163,6 +167,9 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
     ? clampHourHeight(Math.min(FIT_MAX_HOUR_HEIGHT, Math.max(FIT_MIN_HOUR_HEIGHT, FIT_HEIGHT / Math.max(1, count))))
     : EMPTY_HOUR_HEIGHT);
   const root = useRef<HTMLDivElement>(null);
+  const [fillHeight, setFillHeight] = useState<number | null>(null);
+  const zoomed = useRef(false);
+  const panelHeight = fill ? fillHeight : viewHeight;
   const latest = useRef(hourHeight);
   const anchor = useRef<{ minute: number; clientY: number } | null>(null);
 
@@ -174,6 +181,30 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
     minute: hours.first * HOUR + i * tick,
     top: i * tick / HOUR * hourHeight,
   }));
+
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!fill || !node) return;
+    function measure() {
+      if (!node) return;
+      const height = Math.max(FILL_MIN_HEIGHT, window.innerHeight - node.getBoundingClientRect().top - FILL_BOTTOM_GAP);
+      setFillHeight(height);
+      if (!zoomed.current) setHourHeight((height - CALENDAR_PADDING_TOP) / Math.max(1, count));
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    const section = node.closest('section');
+    const observer = new ResizeObserver(measure);
+    for (const child of section?.children ?? []) {
+      if (child.matches('header, [data-section="event"]')) observer.observe(child);
+    }
+    section?.addEventListener('animationend', measure);
+    return () => {
+      observer.disconnect();
+      section?.removeEventListener('animationend', measure);
+      window.removeEventListener('resize', measure);
+    };
+  }, [fill, count]);
 
   useLayoutEffect(() => {
     latest.current = hourHeight;
@@ -205,6 +236,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
       const rect = node.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) return;
       event.preventDefault();
+      zoomed.current = true;
       const shown = latest.current;
       anchor.current = { minute: (event.clientY - axisTop(node)) / shown * HOUR, clientY: event.clientY };
       target = clampHourHeight((target ?? shown) * Math.exp(-event.deltaY * ZOOM_SPEED));
@@ -222,7 +254,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
   }, []);
 
   return <div ref={root} className={styles.calendar} aria-label="시간표" title="Ctrl+휠: 시간 축척 조절"
-    data-scroll={viewHeight !== null || undefined} style={viewHeight !== null ? { height: viewHeight } : undefined}>
+    data-scroll={panelHeight !== null || undefined} style={panelHeight !== null ? { height: panelHeight } : undefined}>
     <div className={styles.hours} style={{ width: LABEL_WIDTH }}>
       {ticks.map(({ minute, top }) => <span key={minute} style={{ top }}>{tickLabel(minute)}</span>)}
     </div>
