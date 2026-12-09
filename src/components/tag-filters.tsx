@@ -21,11 +21,11 @@ export function TagFilters({ tags, active, onToggle, showUntagged, onSettings }:
         const editor = document.activeElement;
         if (editor instanceof HTMLElement && editor.dataset.mode === 'edit') editor.blur();
       }}>
-      {showUntagged && <button className={styles.chip} aria-pressed={active.includes(NO_TAG_FILTER)}
+      {showUntagged && <button title="태그 없음 필터 (0)" className={styles.chip} aria-pressed={active.includes(NO_TAG_FILTER)}
         onClick={() => onToggle(NO_TAG_FILTER)}>태그 없음</button>}
-      {tags.map(tag => (
+      {tags.map((tag, index) => (
         <button key={tag.id} type="button" className={styles.chip} style={tagStyle(tag.color)}
-          aria-pressed={active.includes(tag.id)} title={tag.name + ' 필터'}
+          aria-pressed={active.includes(tag.id)} title={tag.name + ' 필터 (' + (index + 1) + ')'}
           onContextMenu={event => {
             if (!onSettings) return;
             event.preventDefault();

@@ -32,3 +32,9 @@
 .custom { display: flex; gap: 4px; }
 .custom button { flex: none; }
 .remove { justify-self: start; color: var(--muted); }
+.titleRow { display: flex; gap: 4px; align-items: center; }
+.essay { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; opacity: 0; cursor: pointer; }
+.essay :global(.planner-icon) { --icon-size: 13px; }
+.essay[data-filled] { opacity: .35; }
+.header:hover .essay, .essay:focus-visible { opacity: .7; }
+.header .essay:is(:hover,[aria-pressed='true']) { opacity: 1; background: var(--hover); color: var(--text); }

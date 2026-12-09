@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { NotebookPen, Plus } from 'lucide-react';
 import type { DayRecord, Habit } from '../db/database';
 import { MAX_STATUSES, toggleHabit, writeStatuses } from '../db/day-storage';
 import { tagStyle } from '../utils/tags';
@@ -14,10 +14,12 @@ interface Props {
   habits: Habit[];
   readOnly: boolean;
   large: boolean;
+  onEssay?: () => void;
+  essayOpen?: boolean;
   onOpen: () => void;
 }
 
-export function DayHeader({ date, weekday, today, record, habits, readOnly, large, onOpen }: Props) {
+export function DayHeader({ date, weekday, today, record, habits, readOnly, large, onOpen, onEssay, essayOpen }: Props) {
   const [picker, setPicker] = useState<{ index: number; x: number; y: number } | null>(null);
   useEffect(() => { if (readOnly) setPicker(null); }, [readOnly]);
   const statuses = record?.statuses ?? [];
@@ -27,7 +29,10 @@ export function DayHeader({ date, weekday, today, record, habits, readOnly, larg
     setPicker({ index, x: rect.left, y: rect.bottom + 4 });
   }
   return <header className={styles.header} data-day={large || undefined}>
-    <h2 id={date} className={styles.weekday} title={title} onDoubleClick={onOpen}>{weekday}</h2>
+    <div className={styles.titleRow}><h2 id={date} className={styles.weekday} title={title} onDoubleClick={onOpen}>{weekday}</h2>
+      {onEssay && <button className={styles.essay} title="에세이" aria-label="에세이" aria-pressed={Boolean(essayOpen)}
+        data-filled={Boolean(record?.note?.trim()) || undefined} onClick={onEssay}><NotebookPen className="planner-icon" /></button>}
+    </div>
     <div className={styles.dateRow}>
       <time className={styles.date} dateTime={date} title={title} onDoubleClick={onOpen}
         aria-current={date === today ? 'date' : undefined}>{date.replaceAll('-', '.')}</time>

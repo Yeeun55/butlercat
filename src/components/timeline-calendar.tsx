@@ -1,9 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Block, Tag } from '../db/database';
+import { useFollowPointer } from '../hooks/use-follow-pointer';
 import { tagStyle } from '../utils/tags';
 import styles from './timeline-calendar.module.css';
 
 const HOUR = 60;
+const DRAG_THRESHOLD = 3;
+const SNAP_MINUTES = 5;
+const EDGE_MIN_HEIGHT = 14;
+const DAY_MINUTES = 24 * HOUR;
 const MIN_EVENT_WIDTH = 40;
 const MAX_EVENT_WIDTH = 200;
 const EVENT_PADDING_X = 16;
@@ -152,10 +157,11 @@ interface Props {
   viewHeight: number | null;
   fill?: boolean;
   isToday: boolean;
+  onChange: (block: Block, start: string, end: string) => void;
   onOpen: (block: Block, x: number, y: number) => void;
 }
 
-export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, viewHeight, isToday, fill = false, onOpen }: Props) {
+export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, viewHeight, isToday, fill = false, onOpen, onChange }: Props) {
   const now = useNowMinute(isToday);
   const nowHour = Math.floor(now / HOUR);
   const hours = isToday ? {
@@ -169,12 +175,26 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
   const root = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState<number | null>(null);
   const zoomed = useRef(false);
-  const panelHeight = fill ? fillHeight : viewHeight;
+  const hourCount = useRef(count);
+  useLayoutEffect(() => { hourCount.current = count; }, [count]);
+  const [zoomHeight, setZoomHeight] = useState<number | null>(null);
+  const panelHeight = fill ? fillHeight : viewHeight ?? zoomHeight;
+  const nowTop = (now / HOUR - hours.first) * hourHeight;
+  const [preview, setPreview] = useState<{ id: string; start: string; end: string } | null>(null);
+  const dragged = useRef(false);
+  const followPointer = useFollowPointer();
+  const allowChange = useRef(!readOnly);
+  useLayoutEffect(() => { allowChange.current = !readOnly; if (readOnly) setPreview(null); }, [readOnly]);
   const latest = useRef(hourHeight);
   const anchor = useRef<{ minute: number; clientY: number } | null>(null);
 
   const family = getComputedStyle(document.documentElement).getPropertyValue('--font-body').trim();
-  const boxes = placeBlocks(blocks, hourHeight, family);
+  const shownBlocks = preview ? blocks.map(block => block.id === preview.id
+    ? { ...block, start: preview.start, end: preview.end } : block).sort((a, b) => a.start!.localeCompare(b.start!) || a.order - b.order) : blocks;
+  const placed = placeBlocks(shownBlocks, hourHeight, family);
+  // 미리보기 시간이 바뀌어도 캡처 중인 버튼을 DOM에서 옮기지 않는다.
+  const positions = new Map(placed.map(box => [box.block.id, box]));
+  const boxes = preview ? blocks.map(block => positions.get(block.id)!) : placed;
   const minWidth = boxes.reduce((right, box) => Math.max(right, box.left + box.width), 0);
   const tick = TICK_STEPS.find(step => step / HOUR * hourHeight >= MIN_TICK_GAP) ?? TICK_STEPS[TICK_STEPS.length - 1];
   const ticks = Array.from({ length: Math.floor(count * HOUR / tick) + 1 }, (_, i) => ({
@@ -185,18 +205,21 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
   useLayoutEffect(() => {
     const node = root.current;
     if (!fill || !node) return;
+    let previousHeight: number | undefined;
     function measure() {
       if (!node) return;
       const height = Math.max(FILL_MIN_HEIGHT, window.innerHeight - node.getBoundingClientRect().top - FILL_BOTTOM_GAP);
+      if (height === previousHeight) return;
+      previousHeight = height;
       setFillHeight(height);
-      if (!zoomed.current) setHourHeight((height - CALENDAR_PADDING_TOP) / Math.max(1, count));
+      if (!zoomed.current) setHourHeight((height - CALENDAR_PADDING_TOP) / Math.max(1, hourCount.current));
     }
     measure();
     window.addEventListener('resize', measure);
     const section = node.closest('section');
     const observer = new ResizeObserver(measure);
     for (const child of section?.children ?? []) {
-      if (child.matches('header, [data-section="event"]')) observer.observe(child);
+      if (child.matches('header, [data-section="event"], [data-section="checklist"], [data-section="memo"]')) observer.observe(child);
     }
     section?.addEventListener('animationend', measure);
     return () => {
@@ -204,7 +227,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
       section?.removeEventListener('animationend', measure);
       window.removeEventListener('resize', measure);
     };
-  }, [fill, count]);
+  }, [fill]);
 
   useLayoutEffect(() => {
     latest.current = hourHeight;
@@ -212,7 +235,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
     const point = anchor.current;
     if (!node || !point) return;
     const drift = axisTop(node) + point.minute / HOUR * hourHeight - point.clientY;
-    if (node.hasAttribute('data-scroll') && node.scrollHeight > node.clientHeight) node.scrollTop += drift;
+    if (node.hasAttribute('data-scroll')) node.scrollTop += drift;
     else window.scrollBy(0, drift);
   }, [hourHeight]);
 
@@ -236,6 +259,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
       const rect = node.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX >= rect.right || event.clientY < rect.top || event.clientY >= rect.bottom) return;
       event.preventDefault();
+      if (!fill && !zoomed.current) setZoomHeight(rect.height);
       zoomed.current = true;
       const shown = latest.current;
       anchor.current = { minute: (event.clientY - axisTop(node)) / shown * HOUR, clientY: event.clientY };
@@ -253,28 +277,59 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
     };
   }, []);
 
+  function startDrag(event: ReactPointerEvent<HTMLButtonElement>, block: Block) {
+    if (readOnly || event.button !== 0) return;
+    dragged.current = false;
+    const edge = (event.target as HTMLElement).closest('[data-edge]')?.getAttribute('data-edge');
+    const x = event.clientX, y = event.clientY;
+    const from = minutes(block.start!), to = minutes(block.end!);
+    let start = from, end = to;
+    followPointer(event, e => {
+      if (!allowChange.current || (!dragged.current && Math.hypot(e.clientX - x, e.clientY - y) <= DRAG_THRESHOLD)) return;
+      dragged.current = true;
+      const delta = (e.clientY - y) * HOUR / hourHeight;
+      const snap = (value: number) => Math.round(value / SNAP_MINUTES) * SNAP_MINUTES;
+      if (edge === 'start') start = Math.max(0, Math.min(to - SNAP_MINUTES, snap(from + delta)));
+      else if (edge === 'end') end = Math.min(DAY_MINUTES, Math.max(from + SNAP_MINUTES, snap(to + delta)));
+      else {
+        start = Math.max(0, Math.min(DAY_MINUTES - (to - from), snap(from + delta)));
+        end = start + to - from;
+      }
+      setPreview({ id: block.id, start: tickLabel(start), end: tickLabel(end) });
+    }, (_, cancelled) => {
+      setPreview(null);
+      if (!cancelled && allowChange.current && dragged.current && (start !== from || end !== to)) onChange(block, tickLabel(start), tickLabel(end));
+    });
+  }
+
   return <div ref={root} className={styles.calendar} aria-label="시간표" title="Ctrl+휠: 시간 축척 조절"
     data-scroll={panelHeight !== null || undefined} style={panelHeight !== null ? { height: panelHeight } : undefined}>
     <div className={styles.hours} style={{ width: LABEL_WIDTH }}>
       {ticks.map(({ minute, top }) => <span key={minute} style={{ top }}>{tickLabel(minute)}</span>)}
+      {isToday && <div className={styles.now} style={{ top: nowTop }} aria-hidden="true" />}
     </div>
     <div className={styles.scroller}>
-      <div className={styles.surface} style={{ height: count * hourHeight, minWidth }}>
+      <div data-surface="" className={styles.surface} style={{ height: count * hourHeight, minWidth }}>
         {ticks.map(({ minute, top }) => <div key={minute} className={styles.line} style={{ top }} />)}
         {boxes.map(({ block, start, lane, left, width, height, size, time }) => {
           const tag = tags.get(block.tags[0]);
           const label = (block.text + ' ' + time).trim();
           return <button key={block.id} type="button" disabled={readOnly} className={styles.event}
-            title={label} aria-label={label} data-size={size}
+            title={label} aria-label={label} data-size={size} data-dragging={preview?.id === block.id || undefined}
             style={{ ...(tag && tagStyle(tag.color)), top: (start / HOUR - hours.first) * hourHeight,
               height, width, left, zIndex: lane + 1 }}
-            onClick={e => onOpen(block, e.clientX, e.clientY)}
+            onPointerDown={event => startDrag(event, block)}
+            onClick={e => { if (!dragged.current || e.detail === 0) onOpen(block, e.clientX, e.clientY); dragged.current = false; }}
             onContextMenu={e => { if (!readOnly) { e.preventDefault(); onOpen(block, e.clientX, e.clientY); } }}>
+            {!readOnly && height >= EDGE_MIN_HEIGHT && <>
+              <span className={styles.edge} data-edge="start" aria-hidden="true" />
+              <span className={styles.edge} data-edge="end" aria-hidden="true" />
+            </>}
             {size !== 'bar' && <strong>{block.text}</strong>}
             {size === 'full' && <span>{time}</span>}
           </button>;
         })}
-        {isToday && <div className={styles.now} style={{ top: (now / HOUR - hours.first) * hourHeight }} aria-hidden="true" />}
+        {isToday && <div className={styles.now} data-line="" style={{ top: nowTop }} aria-hidden="true" />}
       </div>
     </div>
   </div>;

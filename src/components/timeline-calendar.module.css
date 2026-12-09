@@ -97,3 +97,11 @@
   border-radius: 50%;
   background: var(--sun);
 }
+
+.event:not(:disabled) { cursor: grab; touch-action: none; }
+.event[data-dragging] { cursor: grabbing; z-index: 60 !important; box-shadow: 0 0 0 1px var(--background), 0 2px 6px rgb(0 0 0 / .15); }
+.event .edge { position: absolute; left: 0; right: 0; height: 5px; cursor: ns-resize; pointer-events: auto; }
+.edge[data-edge='start'] { top: 0; }
+.edge[data-edge='end'] { bottom: 0; }
+.now[data-line]::before { content: none; }
+.hours .now { left: 6px; }

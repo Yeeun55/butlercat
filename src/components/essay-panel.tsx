@@ -1,0 +1,52 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useNumberSetting } from '../hooks/use-number-setting';
+import { useDays } from '../hooks/use-days';
+import { useFollowPointer } from '../hooks/use-follow-pointer';
+import { addDays, dateFromKey, localDateKey, WEEKDAYS } from '../utils/week';
+import { DayNote } from './day-note';
+import styles from './essay-panel.module.css';
+
+const DEFAULT_WIDTH = 640;
+const MIN_WIDTH = 320;
+const MAX_WIDTH_RATIO = .9;
+
+export function EssayPanel({ date, readOnly, onDate, onClose }: {
+  date: string; readOnly: boolean; onDate: (date: string) => void; onClose: () => void;
+}) {
+  const [width, save] = useNumberSetting('essay-panel-width', DEFAULT_WIDTH);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const followPointer = useFollowPointer();
+  const record = useDays([date]).get(date);
+  const current = dateFromKey(date);
+  const weekday = WEEKDAYS[(current.getDay() + WEEKDAYS.length - 1) % WEEKDAYS.length];
+  useEffect(() => {
+    function keyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+        event.preventDefault(); onClose();
+      }
+    }
+    window.addEventListener('keydown', keyDown);
+    return () => window.removeEventListener('keydown', keyDown);
+  }, [onClose]);
+  return <aside aria-label="에세이" className={styles.panel} style={{
+    '--day-color': 'var(--' + weekday.toLowerCase() + ')', width: Math.max(MIN_WIDTH, dragWidth ?? width), maxWidth: MAX_WIDTH_RATIO * 100 + 'vw',
+  } as CSSProperties}>
+    <header><button title="이전 날" onClick={() => onDate(localDateKey(addDays(current, -1)))}><ChevronLeft className="planner-icon" /></button>
+      <div><strong>{weekday}</strong><time dateTime={date}>{date.replaceAll('-', '.')}</time></div>
+      <button title="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ChevronRight className="planner-icon" /></button>
+      <button title="닫기 (Esc)" onClick={onClose}><X className="planner-icon" /></button></header>
+    <div className={styles.body}><DayNote key={date} date={date} readOnly={readOnly} note={record?.note} /></div>
+    <div className={styles.resizer} title="끌어서 너비 조절 · 두 번 클릭: 되돌리기" onDoubleClick={() => save(DEFAULT_WIDTH)}
+      onPointerDown={event => {
+        if (event.button !== 0) return;
+        const start = event.currentTarget.parentElement!.getBoundingClientRect().width;
+        const x = event.clientX;
+        let next = start;
+        followPointer(event, e => {
+          next = Math.min(innerWidth * MAX_WIDTH_RATIO, Math.max(MIN_WIDTH, Math.round(start + x - e.clientX)));
+          setDragWidth(next);
+        }, (_, cancelled) => { if (!cancelled && next !== start) void save(next); setDragWidth(null); });
+      }} />
+  </aside>;
+}

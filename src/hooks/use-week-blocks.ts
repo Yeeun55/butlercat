@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { afterWrites, db, writeInOrder, type Block, type SectionType, type Tag } from '../db/database';
 import { writeNewTags, writeTaggedBlock } from '../db/tag-storage';
 
+import type { CopiedBlock } from '../utils/block-clipboard';
+
 const ORDER_STEP = 1;
 export type Motion = 'enter' | 'leave';
 export interface WeekRow {
@@ -91,6 +93,29 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
       ? { ...row, block: { ...row.block, tags: row.block.tags.filter(tag => tag !== id) } } : row) ?? null);
   }
 
+  function move(block: Block, date: string, order: number) {
+    setRows(current => current?.map(row => row.block.id === block.id ? { ...row, block: { ...row.block, date, order } } : row)
+      .sort((a, b) => a.block.order - b.block.order) ?? null);
+    record(() => db.blocks.update(block.id, { date, order }));
+  }
+
+  function paste(date: string, type: SectionType, items: CopiedBlock[], afterId?: string): Block[] {
+    const peers = (rows ?? []).filter(row => row.motion !== 'leave' && row.block.type === type && row.block.date === date)
+      .map(row => row.block).sort((a, b) => a.order - b.order);
+    const index = peers.findIndex(block => block.id === afterId);
+    const previous = index < 0 ? peers.at(-1) : peers[index];
+    const next = index < 0 ? undefined : peers[index + 1];
+    const start = previous?.order ?? (next ? next.order - ORDER_STEP : 0);
+    const step = next ? (next.order - start) / (items.length + 1) : ORDER_STEP;
+    const blocks = items.map((item, i) => ({
+      ...item, tags: [...item.tags], id: crypto.randomUUID(), date, type, order: start + step * (i + 1),
+    }));
+    const additions: WeekRow[] = blocks.map(block => ({ block, motion: 'enter' }));
+    setRows(current => current && [...current, ...additions].sort((a, b) => a.block.order - b.block.order));
+    record(() => db.blocks.bulkPut(blocks));
+    return blocks;
+  }
+
   function toggleChecked(block: Block) {
     const checked = !block.checked;
     setRows(current => current?.map(row => row.block.id === block.id
@@ -111,5 +136,5 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
     });
   }
 
-  return { rows, drafts, error, insert, save, saveSettings, detachTag, forgetTag, toggleChecked, remove, finishMotion };
+  return { rows, drafts, error, insert, move, paste, save, saveSettings, detachTag, forgetTag, toggleChecked, remove, finishMotion };
 }

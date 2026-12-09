@@ -13,6 +13,9 @@ interface Props {
   tags: Tag[];
   onDetach: (id: string) => void;
   exiting: boolean;
+  picked: boolean;
+  /** Ctrl·Cmd+클릭은 선택을 토글하고 Shift+클릭은 범위를 고른다. */
+  onPick: (block: Block, range: boolean) => void;
   readOnly: boolean;
   settingsOpen: boolean;
   onSettings: (block: Block, text: string, x: number, y: number) => void;
@@ -22,7 +25,7 @@ interface Props {
   onFinish: (block: Block, text: string, action: Finish) => void;
 }
 
-export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, onDetach, settingsOpen, onSettings }: Props) {
+export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, onDetach, settingsOpen, onSettings, picked, onPick }: Props) {
   const editor = useRef<HTMLDivElement>(null);
   const finished = useRef(false);
   const mode = focus?.mode;
@@ -147,7 +150,7 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
   return (
     <>
     <div className={styles.block} data-type={block.type} data-mode-style={mode}
-      data-invalid={Boolean(issue) || undefined}
+      data-picked={picked || undefined} data-invalid={Boolean(issue) || undefined}
       style={block.type === 'event' ? { ...(tags[0] ? tagStyle(tags[0].color) : {}), backgroundColor: eventColor(block.color) } : undefined}
       onMouseDownCapture={e => { if (!readOnly && e.button === 2) e.preventDefault(); }}
       onContextMenu={e => {
@@ -170,14 +173,18 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
         data-block-id={block.id} data-mode={mode} data-armed={mode === 'select' ? '' : undefined}
         onKeyDown={keyDown} onBlur={() => { if (mode === 'edit' && !settingsOpen) finish('blur'); }}
         onMouseDown={event => {
-          if (readOnly || event.button !== 0 || mode === 'edit') return;
+          if (readOnly || event.button !== 0) return;
+          const picking = event.shiftKey || event.ctrlKey || event.metaKey;
+          if (!picking && mode === 'edit') return;
           event.preventDefault();
-          const offset = clickedOffset(event.currentTarget, event.clientX, event.clientY);
-          if (document.activeElement !== event.currentTarget && document.activeElement instanceof HTMLElement) {
+          if (picking && mode === 'edit' && !validate()) return;
+          if ((document.activeElement !== event.currentTarget || (picking && mode === 'edit')) && document.activeElement instanceof HTMLElement) {
             document.activeElement.blur();
           }
-          onFocus(offset !== null || mode === 'select'
-            ? editBlock(block, offset ?? 'end') : selectBlock(block.date, block.type, block));
+          if (picking) { onPick(block, event.shiftKey); return; }
+          if (mode !== 'select') { onFocus(selectBlock(block.date, block.type, block)); return; }
+          const offset = clickedOffset(event.currentTarget, event.clientX, event.clientY);
+          onFocus(editBlock(block, offset ?? 'end'));
         }}
       />
       {tags.length > 0 && (

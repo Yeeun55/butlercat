@@ -1,5 +1,8 @@
 import type { CSSProperties } from 'react';
 
+// 숫자키 1~5가 태그 필터와 하나씩 대응한다.
+export const MAX_TAGS = 5;
+export const TAG_LIMIT_MESSAGE = `태그는 ${MAX_TAGS}개까지 만들 수 있어요.`;
 export const TAG_COLORS = ['blue', 'green', 'orange', 'pink', 'purple', 'yellow'] as const;
 
 export function tagStyle(color: string): CSSProperties {

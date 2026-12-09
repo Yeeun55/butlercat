@@ -11,6 +11,8 @@ interface Props {
   size: number;
   view: number;
   dots: boolean;
+  between: boolean;
+  onBetween: (enabled: boolean) => void;
   onFont: (index: number) => void;
   onSize: (px: number) => void;
   onView: (value: number) => void;
@@ -31,7 +33,9 @@ export function AppSettings(p: Props) {
       {['목록', '캘린더'].map((name, i) => <button key={name} aria-pressed={p.view === i} onClick={() => p.onView(i)}>{name}</button>)}
     </div></fieldset>
     <fieldset><legend>Block</legend><button className={styles.switchRow} role="switch" aria-checked={p.dots}
-      onClick={() => p.onDots(!p.dots)}>태그 점 보기<span aria-hidden="true" /></button></fieldset>
+      onClick={() => p.onDots(!p.dots)}>태그 점 보기<span aria-hidden="true" /></button>
+      <button className={styles.switchRow} role="switch" aria-checked={p.between} onClick={() => p.onBetween(!p.between)}>
+        블록 사이 추가 버튼<span aria-hidden="true" /></button></fieldset>
     <fieldset><legend>Habit</legend><HabitSettings habits={p.habits} /></fieldset>
   </SettingsDialog>;
 }

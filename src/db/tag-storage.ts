@@ -1,5 +1,5 @@
 import { db, type Block, type Tag } from './database';
-import { TAG_COLORS } from '../utils/tags';
+import { MAX_TAGS, TAG_COLORS } from '../utils/tags';
 
 const COUNTER_KEY = 'tag-color-index';
 
@@ -12,11 +12,14 @@ export function readTagCatalog() {
 
 async function storeNewTags(created: Tag[]) {
   if (created.length) {
-    let next = (await db.settings.get(COUNTER_KEY))?.value ?? await db.tags.count();
+    let count = await db.tags.count();
+    let next = (await db.settings.get(COUNTER_KEY))?.value ?? count;
     for (const tag of created) {
+      if (count >= MAX_TAGS) break;
       if (await db.tags.get(tag.id)) continue;
       await db.tags.add({ ...tag, color: TAG_COLORS[next % TAG_COLORS.length] });
       next++;
+      count++;
     }
     await db.settings.put({ key: COUNTER_KEY, value: next });
   }

@@ -1,0 +1,40 @@
+import { SECTION_TYPES, type Block, type SectionType } from '../db/database';
+import { displayText } from './block-content';
+
+export type CopiedBlock = Pick<Block, 'type' | 'text' | 'tags' | 'checked' | 'start' | 'end' | 'color' | 'icon'>;
+export const CLIPBOARD_TYPE = 'application/x-butlercat-blocks';
+const HTML_ATTRIBUTE = 'data-butlercat-blocks';
+
+function copyFields(block: CopiedBlock): CopiedBlock {
+  const item: CopiedBlock = { type: block.type, text: block.text, tags: [...block.tags] };
+  if (typeof block.checked === 'boolean') item.checked = block.checked;
+  for (const field of ['start', 'end', 'color', 'icon'] as const) {
+    if (typeof block[field] === 'string') item[field] = block[field];
+  }
+  return item;
+}
+
+export function writeBlocks(data: DataTransfer, blocks: Block[]) {
+  const json = JSON.stringify(blocks.map(copyFields));
+  const lines = blocks.map(block => block.type === 'checklist'
+    ? `- [${block.checked ? 'x' : ' '}] ${block.text}` : displayText(block));
+  const html = lines.map(line => '<p>' + line.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;') + '</p>').join('');
+  data.setData('text/plain', lines.join('\n'));
+  data.setData('text/html', `<div ${HTML_ATTRIBUTE}="${encodeURIComponent(json)}">${html}</div>`);
+  try { data.setData(CLIPBOARD_TYPE, json); } catch { /* 사용자 지정 형식을 제한하는 브라우저에서도 HTML로 복원한다. */ }
+}
+
+export function readBlocks(data: DataTransfer): CopiedBlock[] | null {
+  try {
+    let raw = data.getData(CLIPBOARD_TYPE);
+    if (!raw) {
+      const encoded = /data-butlercat-blocks="([^"]*)"/.exec(data.getData('text/html'))?.[1];
+      if (!encoded) return null;
+      raw = decodeURIComponent(encoded);
+    }
+    const values: unknown = JSON.parse(raw);
+    if (!Array.isArray(values)) return null;
+    return values.filter(item => item && SECTION_TYPES.includes(item.type as SectionType)
+      && typeof item.text === 'string' && Array.isArray(item.tags) && item.tags.every((id: unknown) => typeof id === 'string')).map(copyFields);
+  } catch { return null; }
+}

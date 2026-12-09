@@ -3,7 +3,7 @@ import { Ban, Plus } from 'lucide-react';
 import type { Block, Tag } from '../db/database';
 import { rangeProblem, SECTION_LABELS } from '../utils/block-content';
 import { eventColor, EVENT_COLORS, EVENT_ICONS } from '../utils/event-options';
-import { tagStyle } from '../utils/tags';
+import { MAX_TAGS, TAG_LIMIT_MESSAGE, tagStyle } from '../utils/tags';
 import { SettingsDialog } from './settings-dialog';
 import { TagLabel } from './tag-label';
 import { TimeRange } from './time-range';
@@ -45,6 +45,7 @@ export function BlockSettings({ target, tags, onClose, onApply }: Props) {
   }
   function addName() {
     if (!TAG_NAME.test(name)) return warn('태그 이름은 글자, 숫자, 밑줄, 붙임표로 입력해 주세요.');
+    if (!tags.some(tag => tag.name === name) && tags.length >= MAX_TAGS) return warn(TAG_LIMIT_MESSAGE);
     apply(block, [...new Set([...names, name])]);
     setQuery('');
     setAdding(false);

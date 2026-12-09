@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { writeInOrder, type Tag } from '../db/database';
+import { afterWrites, writeInOrder, type Tag } from '../db/database';
 import { deleteTag, readTagCatalog, writeTag } from '../db/tag-storage';
-import { TAG_COLORS } from '../utils/tags';
+import { MAX_TAGS, TAG_LIMIT_MESSAGE, TAG_COLORS } from '../utils/tags';
+
+const ERROR_DURATION = 3000;
 
 export function useTags() {
   const [tags, setTags] = useState<Tag[]>([]);
@@ -10,6 +12,7 @@ export function useTags() {
   const [error, setError] = useState('');
   const pending = useRef(new Map<string, Tag>());
   const catalog = useRef(new Map<string, Tag>());
+  const errorTimer = useRef<number | undefined>(undefined);
   const nextColor = useRef(0);
 
   function publish() {
@@ -35,8 +38,14 @@ export function useTags() {
       },
       error() { setError('태그 목록을 불러올 수 없습니다.'); },
     });
-    return () => subscription.unsubscribe();
+    return () => { subscription.unsubscribe(); window.clearTimeout(errorTimer.current); };
   }, []);
+
+  function showError(message: string) {
+    setError(message);
+    window.clearTimeout(errorTimer.current);
+    errorTimer.current = window.setTimeout(() => setError(''), ERROR_DURATION);
+  }
 
   function resolve(names: string[]) {
     const ids: string[] = [];
@@ -44,6 +53,7 @@ export function useTags() {
     for (const name of names) {
       let tag = [...catalog.current.values()].find(item => item.name === name);
       if (!tag) {
+        if (catalog.current.size >= MAX_TAGS) { showError(TAG_LIMIT_MESSAGE); continue; }
         // 동시에 같은 이름을 입력한 탭들도 하나의 태그를 참조하게 한다.
         tag = { id: 'tag-' + name, name, color: TAG_COLORS[nextColor.current++ % TAG_COLORS.length] };
         pending.current.set(tag.id, tag);
@@ -52,7 +62,20 @@ export function useTags() {
       }
       ids.push(tag.id);
     }
-    if (created.length) publish();
+    if (created.length) {
+      publish();
+      // 다른 탭이 마지막 자리를 먼저 사용했다면 임시 태그도 목록에서 뺀다.
+      queueMicrotask(() => {
+        void afterWrites(readTagCatalog).then(snapshot => {
+          const rejected = created.filter(tag => pending.current.has(tag.id) && !snapshot.tags.some(item => item.id === tag.id));
+          if (rejected.length) {
+            for (const tag of rejected) { pending.current.delete(tag.id); catalog.current.delete(tag.id); }
+            publish();
+            showError(snapshot.tags.length >= MAX_TAGS ? TAG_LIMIT_MESSAGE : '태그를 저장하지 못했습니다.');
+          }
+        }).catch(() => showError('태그 목록을 불러올 수 없습니다.'));
+      });
+    }
     return { ids, created };
   }
 

@@ -132,7 +132,7 @@
   background: var(--soft-hover);
 }
 
-.block[data-mode-style='select'] {
+.block:is([data-mode-style='select'], [data-picked]) {
   background: var(--selection);
 }
 
@@ -170,6 +170,8 @@
 .slot[data-bottom]::before {
   bottom: calc(-1 * var(--section-gap));
 }
+
+:global([data-no-between-insert]) .slot:not([data-bottom]) { pointer-events: none; }
 
 .slot:hover,
 .slot[data-selected] {
@@ -226,7 +228,7 @@
   background: var(--selection);
 }
 
-.group + .group {
+.group ~ .group {
   margin-top: var(--section-gap);
   padding-top: var(--section-gap);
   border-top: 1px solid var(--line);
@@ -329,7 +331,7 @@
 .slot:not([data-bottom]) :global(.planner-icon) { --icon-size: 12px; }
 .slot[data-selected] .addFace { color: var(--text); }
 .check:hover { border-color: var(--text); }
-.block[data-type='event'][data-mode-style='select'] { box-shadow: inset 0 0 0 1.5px var(--selection-border); }
+.block[data-type='event']:is([data-mode-style='select'], [data-picked]) { box-shadow: inset 0 0 0 1.5px var(--selection-border); }
 .block[data-type='event'][data-mode-style='edit'] { box-shadow: inset 0 0 0 1px var(--strong-line); }
 .block[data-type][data-invalid] { box-shadow: inset 0 0 0 1px var(--sun); }
 .week[data-read-only] .slot { pointer-events: none; }
@@ -379,26 +381,48 @@
 }
 .calendarResizer:hover::after, .calendarResizer:active::after { opacity: 1; }
 
-.week[data-day] {
-  display: block;
-  max-width: 1080px;
-  min-width: 0;
-}
+.week[data-day] { display: block; min-width: 0; }
 .week[data-day] > section {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
-  grid-template-rows: auto auto 1fr;
-  grid-template-areas: 'header event' 'timeline checklist' 'timeline note';
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 1fr);
+  grid-template-rows: auto auto auto auto 1fr;
+  grid-template-areas: 'header note' 'event note' 'checklist note' 'memo note' 'timeline note';
   column-gap: 32px;
   align-items: start;
 }
 .week[data-day] .group[data-section='event'] { grid-area: event; align-self: start; margin-bottom: 8px; }
 .week[data-day] .group[data-section='timeline'] { grid-area: timeline; min-width: 0; }
-.week[data-day] .group[data-section='checklist'] { grid-area: checklist; }
-.dayNote {
-  grid-area: note;
-  min-width: 0;
-  margin-top: var(--section-gap);
-  padding-top: var(--section-gap);
-  border-top: 1px solid var(--line);
+.week[data-day] .group[data-section='checklist'] { grid-area: checklist; margin-top: 0; padding-top: 0; border-top: 0; }
+.week[data-day] .group[data-section='memo'] { grid-area: memo; }
+.dayNote { grid-area: note; min-width: 0; }
+.week[data-day] .group:is([data-section='checklist'],[data-section='memo']) {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--block-gap) 32px; align-items: start;
+}
+.week[data-day] .group:is([data-section='checklist'],[data-section='memo']) :is(.slot:not([data-bottom]),.dropLine) { display: none; }
+.week[data-day] .slot[data-bottom] { grid-column: 1 / -1; }
+.motion[data-dragging] { opacity: .4; }
+.week:has(.motion[data-dragging]), .week:has(.motion[data-dragging]) * { cursor: grabbing !important; user-select: none; }
+.dropLine { position: relative; height: 0; z-index: 4; pointer-events: none; }
+.dropLine::after { content: ''; position: absolute; left: calc(-1 * var(--block-inset)); right: calc(-1 * var(--block-inset)); top: calc(var(--block-gap) / -2 - 1px); height: 2px; border-radius: 1px; background: var(--selection-border); }
+.week[data-day] .group:is([data-section='checklist'],[data-section='memo']) .motion:is([data-drop-before],[data-drop-after]) { position: relative; }
+.week[data-day] .group:is([data-section='checklist'],[data-section='memo']) .motion:is([data-drop-before],[data-drop-after])::after {
+  content: ''; position: absolute; left: 0; right: 0; z-index: 4; height: 2px; border-radius: 1px; background: var(--selection-border); pointer-events: none;
+}
+.motion[data-drop-before]::after { top: calc(var(--block-gap) / -2 - 1px); }
+.motion[data-drop-after]::after { bottom: calc(var(--block-gap) / -2 - 1px); }
+.group[data-limited] { overflow-y: auto; margin-inline: -14px; padding-inline: 14px; scrollbar-width: thin; }
+.sectionResizer { position: relative; height: 0; z-index: 3; }
+.sectionResizer::before, .sectionResizer::after { position: absolute; content: ''; left: 0; right: 0; }
+.sectionResizer::before { top: calc(var(--section-gap) - 4px); height: 9px; cursor: row-resize; touch-action: none; }
+.sectionResizer::after { pointer-events: none; top: calc(var(--section-gap) - .5px); height: 2px; background: var(--selection-border); opacity: 0; }
+.sectionResizer:is(:hover,:active)::after { opacity: 1; }
+.dayDivider { position: relative; z-index: 2; grid-column: 1; grid-row: 1 / -1; justify-self: end; align-self: stretch; width: 9px; margin-right: calc(-16px - 4.5px); cursor: col-resize; touch-action: none; }
+.dayDivider::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.dayDivider:is(:hover,:active)::after { background: var(--selection-border); }
+.modeToast { position: fixed; top: 50%; left: 50%; z-index: 1000; width: 112px; height: 112px; border-radius: 16px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; color: white; font-size: 13px; font-weight: 600; background: rgb(55 53 47 / .45); backdrop-filter: blur(4px); pointer-events: none; animation: mode-toast 900ms ease forwards; }
+.modeToast :global(.planner-icon) { --icon-size: 36px; stroke-width: 1.75; }
+@keyframes mode-toast {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.92); }
+  15%, 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
 }
