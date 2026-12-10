@@ -1,9 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ArrowRight, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { resolveText, type DXCAlert, type DXCInputField, type DXCUserInteraction } from 'dexie-cloud-addon';
 import { databaseUrl, db } from '../db/database';
-import illustration from '../assets/reading-cat.webp';
-import { Brand } from './brand';
 import styles from './session.module.css';
 
 const Workspace = lazy(() => import('./workspace').then(module => ({ default: module.Workspace })));
@@ -35,15 +33,15 @@ function LoginForm({ prompt }: { prompt: DXCUserInteraction }) {
     for (const [name] of fields) params[name] = String(data.get(name) ?? '').trim();
     prompt.onSubmit(params);
   }}>
-    <h1>{email ? '내 기록 열기' : otp ? '메일함을 확인해 주세요' : prompt.type === 'logout-confirmation' ? '로그아웃할까요?' : '계정 확인'}</h1>
-    {email && <p>폰과 PC에서 같은 이메일로 로그인하면 기록이 동기화돼요.</p>}
+    <h1>{email ? '버틀러캣 로그인' : otp ? '메일함을 확인해 주세요' : prompt.type === 'logout-confirmation' ? '로그아웃할까요?' : '계정 확인'}</h1>
+    {email && <p>로그인할 이메일로 인증 코드를 보내드려요.</p>}
     {prompt.alerts.map((alert, index) => <p key={index} role={alert.type === 'error' ? 'alert' : 'status'}>{message(alert)}</p>)}
     {fields.map(([name, field]) => <label key={name}>{email ? '이메일 주소' : otp ? '인증 코드' : field.label ?? name}
       <input autoFocus={otp} autoComplete={email ? 'email' : otp ? 'one-time-code' : 'off'} autoCapitalize="none"
         name={name} type={field.type === 'otp' ? 'text' : field.type} required spellCheck={false}
         placeholder={email ? 'name@example.com' : otp ? '메일에 적힌 코드' : field.placeholder} />
     </label>)}
-    <button type="submit" className="primary-button">{email ? '인증 코드 받기' : otp ? '로그인' : prompt.type === 'logout-confirmation' ? '로그아웃' : '확인'}<ArrowRight size={16} /></button>
+    <button type="submit" className="primary-button">{email ? '인증 코드 받기' : otp ? '로그인' : prompt.type === 'logout-confirmation' ? '로그아웃' : '확인'}</button>
     {'options' in prompt && prompt.options?.map(option => <button type="button" key={option.name + option.value} className="text-button"
       onClick={() => prompt.onSubmit({ [option.name]: option.value })}>{option.displayName}</button>)}
     {otp && <button className="text-button" type="button" onClick={() => location.reload()}>이메일 다시 입력</button>}
@@ -53,7 +51,7 @@ function LoginForm({ prompt }: { prompt: DXCUserInteraction }) {
 
 export function Session() {
   const [ready, setReady] = useState(false);
-  const [showCover, setShowCover] = useState(false);
+  const [awaitingLogin, setAwaitingLogin] = useState(false);
   const [error, setError] = useState('');
   const [signedIn, setSignedIn] = useState(false);
   const [prompt, setPrompt] = useState<DXCUserInteraction>();
@@ -65,7 +63,7 @@ export function Session() {
     let active = true;
     const subscription = db.cloud?.userInteraction.subscribe(next => {
       setPrompt(next);
-      if (next) setShowCover(true);
+      if (next) setAwaitingLogin(true);
     });
     const user = db.cloud?.currentUser.subscribe(value => setSignedIn(Boolean(value.isLoggedIn)));
     void db.open().then(() => { if (active) setReady(true); }, () => {
@@ -75,18 +73,14 @@ export function Session() {
   }, []);
   const loggedOut = ready && databaseUrl && !signedIn;
   if (ready && !loggedOut && !prompt) return <Suspense fallback={<p className={styles.opening} role="status">기록을 여는 중…</p>}><Workspace /></Suspense>;
-  if (!showCover && !error && !loggedOut) return <p className={styles.opening} role="status">기록을 여는 중…</p>;
+  if (!awaitingLogin && !error && !loggedOut) return <p className={styles.opening} role="status">기록을 여는 중…</p>;
   return <main className={styles.page}>
-    <header><Brand /></header>
-    <div className={styles.spread}>
-      <div className={styles.art}><img src={illustration} alt="펼친 노트 위에서 낮잠 자는 고양이" /></div>
-      <div className={styles.sheet}>
-        {prompt ? <LoginForm key={prompt.type} prompt={prompt} /> : loggedOut ? <div className={styles.form}><h1>로그아웃했어요</h1>
-          <button className="primary-button" onClick={() => location.reload()}>다시 로그인</button></div> : error
-          ? <div className={styles.form}><h1>연결을 확인해 주세요</h1><p role="alert">{error}</p>
-            <button className="primary-button" onClick={() => location.reload()}>다시 시도</button></div>
-          : <p className={styles.loading} role="status"><LoaderCircle size={18} />기록을 여는 중…</p>}
-      </div>
-    </div>
+    {prompt ? <LoginForm key={prompt.type} prompt={prompt} /> : loggedOut ? <div className={styles.form}>
+      <h1>로그아웃했어요</h1>
+      <button className="primary-button" onClick={() => location.reload()}>다시 로그인</button>
+    </div> : error ? <div className={styles.form}>
+      <h1>연결을 확인해 주세요</h1><p role="alert">{error}</p>
+      <button className="primary-button" onClick={() => location.reload()}>다시 시도</button>
+    </div> : <p className={styles.loading} role="status"><LoaderCircle size={18} />기록을 여는 중…</p>}
   </main>;
 }

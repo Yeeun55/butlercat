@@ -15,9 +15,11 @@ interface Props {
   text: string;
   onChange: (text: string) => void;
   readOnly?: boolean;
+  dayEssay?: boolean;
 }
 
-export function MarkdownEditor({ label, text, onChange, readOnly, placeholder }: Props) {
+export function MarkdownEditor({ label, text, onChange, readOnly, placeholder, dayEssay = false }: Props) {
+  const container = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const showPreview = readOnly || preview;
@@ -38,6 +40,24 @@ export function MarkdownEditor({ label, text, onChange, readOnly, placeholder }:
     return () => observer.disconnect();
   }, [text, showPreview]);
 
+  useLayoutEffect(() => {
+    const box = container.current;
+    if (!dayEssay || !box) return;
+    const page = box.querySelector<HTMLElement>('textarea, [role="region"]');
+    if (!page) return;
+    const measure = () => {
+      const mobile = matchMedia('(max-width: 760px)').matches;
+      page.style.minHeight = (mobile ? 180 : Math.max(160, window.innerHeight - page.getBoundingClientRect().top - 32)) + 'px';
+    };
+    const observer = new ResizeObserver(measure);
+    for (const sibling of box.closest('section')?.children ?? []) {
+      if (!sibling.contains(box)) observer.observe(sibling);
+    }
+    measure();
+    window.addEventListener('resize', measure);
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
+  }, [dayEssay, showPreview]);
+
   function apply(edit: TextEdit) {
     const node = field.current;
     if (!node) return;
@@ -52,17 +72,17 @@ export function MarkdownEditor({ label, text, onChange, readOnly, placeholder }:
     node.setSelectionRange(edit.selectionStart, edit.selectionEnd);
   }
 
-  return <div className={styles.note}>
+  return <div ref={container} className={styles.note}>
     {!readOnly && <div className={styles.toolbar} role="toolbar" aria-label={label + ' 서식'}>
       {!preview && TOOLS.map(([style, title, Icon]) => <button type="button" key={style} aria-label={title} title={title}
         onMouseDown={event => event.preventDefault()} onClick={() => {
           const node = field.current;
           if (node) apply(style === 'divider' ? insertDivider(node.value, node.selectionStart)
             : toggleLineStyle(node.value, node.selectionStart, node.selectionEnd, style));
-        }}><Icon size={16} /></button>)}
-      <button type="button" className={styles.preview} aria-pressed={preview} onClick={() => setPreview(!preview)}>
+        }}><Icon className="planner-icon" /></button>)}
+      {!dayEssay && <button type="button" className={styles.preview} aria-pressed={preview} onClick={() => setPreview(!preview)}>
         {preview ? <PencilLine size={14} /> : <Eye size={15} />}{preview ? '편집' : '미리보기'}
-      </button>
+      </button>}
     </div>}
     {showPreview ? <EssayView text={text} label={label + ' 미리보기'} /> :
       <textarea ref={field} aria-label={label} aria-description="Tab으로 들여쓰기, Esc로 편집 영역에서 나가기" placeholder={placeholder} value={text}

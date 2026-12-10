@@ -1,16 +1,16 @@
-.dialog { position: fixed; inset: max(20px, 13dvh) 0 auto; width: min(560px, calc(100% - 28px)); max-height: 75dvh; margin: 0 auto; padding: 0; border-radius: 16px; border: 1px solid var(--strong-line); background: var(--paper); color: var(--text); box-shadow: 0 24px 90px #22352829; }
-.dialog::backdrop { background: #1e2c274a; }
+.dialog { position: fixed; inset: max(20px, 13dvh) 0 auto; width: min(560px, calc(100% - 28px)); max-height: 75dvh; margin: 0 auto; padding: 0; border-radius: 8px; border: 1px solid var(--strong-line); background: var(--background); color: var(--text); box-shadow: 0 4px 18px #0002; }
+.dialog::backdrop { background: rgb(0 0 0 / .2); }
 .dialog[open] { display: flex; flex-direction: column; }
-.input { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--line); color: var(--accent); }
-.input input { flex: 1; width: 0; min-height: 36px; border: none; outline: none; background: transparent; color: var(--ink); font-size: 16px; }
+.input { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--line); color: var(--text); }
+.input input { flex: 1; width: 0; min-height: 36px; border: none; outline: none; background: transparent; color: var(--text); font-size: 16px; }
 .body { padding: 12px; overflow-y: auto; }
-.caption { margin: 0 8px 8px; font-size: 12px; font-weight: 650; color: var(--muted); }
+.caption { margin: 0 8px 8px; font-size: 12px; font-weight: 650; color: #696863; }
 .body ul { margin: 0; padding: 0; }
-.body li { list-style: none; display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.body li { list-style: none; display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 8px; color: #696863; cursor: pointer; }
 .body li[aria-selected=true], .body li:hover { background: var(--hover); }
 .body li > svg { flex: none; }
 .body li > svg:last-child { margin-left: auto; }
 .body li div { min-width: 0; display: grid; }
 .body li strong, .body li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.body li strong { color: var(--ink); font-size: 14px; } .body li small, .body li span { font-size: 12px; }
-.empty { padding: 24px 10px; color: var(--muted); text-align: center; }
+.body li strong { color: var(--text); font-size: 14px; } .body li small, .body li span { font-size: 12px; }
+.empty { padding: 24px 10px; color: #696863; text-align: center; }

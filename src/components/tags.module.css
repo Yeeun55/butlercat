@@ -55,5 +55,3 @@
 .dot svg { color: white; opacity: 0; transition: opacity var(--time-fast) var(--ease); }
 .dot:not(:disabled):is(:hover,:focus-visible) svg { opacity: 1; }
 .dot:disabled { cursor: default; }
-.filters { border: 0; margin: 0 0 12px; padding: 0; gap: 6px; }
-.chip { height: 26px; border-radius: 12px; padding: 0 9px; font-size: 12px; background: var(--paper); }

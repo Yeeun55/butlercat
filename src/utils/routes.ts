@@ -22,7 +22,7 @@ export function useWorkspaceRoute(): WorkspaceRoute {
   const today = localDateKey(new Date());
   const date = /^\d{4}-\d{2}-\d{2}$/.test(key ?? '') && localDateKey(dateFromKey(key)) === key ? key : today;
   if (view === 'day' || view === 'week') return { view, date, target };
-  return { view: matchMedia('(max-width: 760px)').matches ? 'day' : 'week', date: today };
+  return { view: 'week', date: today };
 }
 
 export function plannerHref(view: 'day' | 'week', date: string, target?: string) {

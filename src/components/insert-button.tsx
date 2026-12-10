@@ -32,7 +32,6 @@ export function InsertButton({ date, section, empty, before, selected, disabled,
         }}>
         <span className={styles.addFace} aria-hidden="true">
           <Icon className="planner-icon" />
-          {!before && <><span>{SECTION_LABELS[section]}</span><Plus className={styles.addGlyph} size={13}/></>}
         </span>
       </button>
     </div>

@@ -48,7 +48,6 @@ interface Props {
   habits: Habit[];
   catalog: TagCatalog;
   navigation: ReactNode;
-  dayNavigation: ReactNode;
   jumpTo?: string;
   actions: ReactNode;
   calendar: boolean;
@@ -58,7 +57,7 @@ interface Props {
   setSelected: Dispatch<SetStateAction<string[]>>;
 }
 
-export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, catalog, navigation, dayNavigation, jumpTo, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
+export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, catalog, navigation, jumpTo, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
   const dates = WEEKDAYS.map((_, index) => localDateKey(addDays(monday, index)));
   const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
   const today = useToday();
@@ -146,12 +145,10 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
   const displayed = new Map<string, Record<SectionType, WeekRow[]>>(dates.map(date => [
     date, { event: [], checklist: [], timeline: [], memo: [] },
   ]));
-  let visibleCount = 0;
   for (const row of week.rows ?? []) {
     const tags = row.block.tags.filter(id => tagById.has(id));
     if (active.length && !(tags.length ? tags.some(id => active.includes(id)) : active.includes(NO_TAG_FILTER))) continue;
     displayed.get(row.block.date)?.[row.block.type].push(row);
-    if ((!day || row.block.date === day) && row.motion !== 'leave' && !week.drafts.current.has(row.block.id)) visibleCount++;
   }
   for (const groups of displayed.values()) {
     groups.timeline.sort((a, b) => compareInSection(a.block, b.block));
@@ -563,11 +560,10 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     <>
       <nav className={styles.toolbar} aria-label="주 이동 및 태그 필터">
         {navigation}
+        <TagFilters tags={catalog.tags} active={active} onToggle={toggleFilter} showUntagged={hasTagged}
+          onSettings={readOnly ? undefined : (tag, x, y) => setTagMenu({ id: tag.id, x, y })} />
         {actions}
       </nav>
-      <TagFilters tags={catalog.tags} active={active} onToggle={toggleFilter} showUntagged={hasTagged}
-          onSettings={readOnly ? undefined : (tag, x, y) => setTagMenu({ id: tag.id, x, y })} />
-      {dayNavigation}
       <div className={styles.viewport}>
         {(week.error || catalog.error) && <p role="alert">{week.error || catalog.error}</p>}
         <div className={styles.week} ref={grid} aria-busy={!ready} data-read-only={readOnly || undefined}
@@ -580,27 +576,23 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
             const width = previewWidth ?? dayWidth;
             if (day && width) dayStyle.gridTemplateColumns = `min(${width}px, max(${MIN_DAY_MAIN_WIDTH}px, calc(100% - ${DAY_COLUMN_GAP + MIN_DAY_SIDE_WIDTH}px))) minmax(${MIN_DAY_SIDE_WIDTH}px, 1fr)`;
             return (
-              <section key={date} aria-labelledby={date} data-today={date === today || undefined} style={dayStyle}
+              <section key={date} aria-labelledby={date} style={dayStyle}
                 onClick={event => { if (!day && event.target === event.currentTarget) add(date, 'memo'); }}>
                 <DayHeader date={date} weekday={weekday} today={today} record={records.get(date)} habits={habits}
                   readOnly={readOnly} large={Boolean(day)} essayOpen={essayDate === date} onEssay={day ? undefined : () => onEssay(date)} onOpen={() => onDay(day ? null : date)} />
-                {readOnly && !SECTION_TYPES.some(type => displayed.get(date)![type].some(row => row.motion !== 'leave')) &&
-                  <p className={styles.noRecords}>기록 없음</p>}
                 {SECTION_TYPES.map(section => {
                   const group = displayed.get(date)![section];
                   const rows = group.filter(row => !inCalendar(row.block));
                   const { timed, fitKey } = dayCalendars[index];
-                  const showCalendar = section === 'timeline' && calendarOn && timed.length > 0;
+                  const showCalendar = section === 'timeline' && calendarOn;
                   const empty = (!showCalendar || !timed.length) && rows.every(row => row.motion === 'leave');
                   const limitKey = date + '|' + section;
                   const limit = !day && !showCalendar ? sectionHeights[limitKey] : undefined;
                   const dropHere = dragging?.block.type === section && dragging.target?.date === date ? dragging.target : null;
                   const last = rows.filter(row => row.motion !== 'leave').at(-1)?.block.id;
-                  if (readOnly && empty) return null;
                   return <Fragment key={section}>
                     <div data-drop-date={date} data-limited={limit || undefined} style={limit ? { maxHeight: limit } : undefined} role="group" aria-label={SECTION_LABELS[section]}
                       data-section={section} data-calendar={showCalendar || undefined} className={styles.group}>
-                      {!empty && <div className={styles.groupHeading}>{SECTION_LABELS[section]}</div>}
                       {showCalendar && <TimelineCalendar key={(day ? 'day|' : 'week|') + fitKey} fill={Boolean(day)} blocks={timed} tags={tagById}
                         hours={calendarHours(timed)} readOnly={readOnly} isToday={date === today}
                         viewHeight={calendarHeights[fitKey] ?? null}
@@ -664,10 +656,6 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
           })}
         </div>
       </div>
-      <footer className={styles.footer}>
-        <span>{active.length ? '필터에 맞는 블록 ' : '블록 '}{visibleCount}개</span>
-        {!readOnly && <span><kbd>Enter</kbd> 다음 블록 · <kbd>Shift + Enter</kbd> 줄바꿈 · #이름 태그 추가</span>}
-      </footer>
       {menuTag && tagMenu && !readOnly && <TagSettings tag={menuTag} x={tagMenu.x} y={tagMenu.y}
         onUpdate={catalog.update} onClose={() => setTagMenu(null)} onDelete={async () => {
           if (await catalog.remove(menuTag.id)) setTagMenu(null);

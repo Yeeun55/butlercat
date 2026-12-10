@@ -17,20 +17,5 @@
 .item { display: flex; gap: 6px; }
 .marker { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 1.2em; height: 1.6em; color: var(--muted); }
 .item[data-done] > span:last-child { color: var(--muted); text-decoration: line-through; }
-
-.dayPaper { padding: 0 4px; }
-.paperHeading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
-.paperHeading strong { color: var(--ink); font-size: 18px; letter-spacing: -.045em; }
-.paperHeading small { color: var(--muted); font-size: 11px; }
-.note, .note:focus-within { background: transparent; border: 0; padding: 0; }
-.toolbar { gap: 2px; align-items: center; flex-wrap: wrap; padding-bottom: 6px; margin-bottom: 7px; }
-.toolbar button { width: 29px; height: 31px; border-radius: 6px; }
-.toolbar .preview { width: auto; padding-inline: 8px; display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; }
-.toolbar .preview[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
-.note textarea, .view { padding: 6px 2px; min-height: 210px; font-size: max(1em, 15px); line-height: 1.85; color: var(--text); }
-.note textarea::placeholder { color: var(--muted); opacity: .8; }
-.dayPaper .note textarea, .dayPaper .view { min-height: clamp(210px, 45vh, 600px); }
-@media (pointer: coarse) {
-  .note textarea { font-size: max(16px, 1em); }
-  .toolbar button { min-width: 31px; min-height: 36px; }
-}
+.toolbar .preview { display: inline-flex; align-items: center; gap: 5px; width: auto; padding-inline: 6px; margin-left: auto; font: inherit; font-size: 12px; }
+@media (pointer: coarse) { .note textarea { font-size: max(16px, 1em); } }
