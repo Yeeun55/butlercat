@@ -1,45 +1,29 @@
-import { db, writeInOrder, type DayRecord, type Habit } from './database';
+import { add, remove } from 'dexie';
+import { db, personalKey, writeInOrder, type Habit } from './database';
 import { TAG_COLORS } from '../utils/tags';
 
 export const MAX_STATUSES = 2;
 export const MAX_HABITS = 3;
 
-async function getDay(date: string): Promise<DayRecord> {
-  return await db.days.get(date) ?? { date, statuses: [], habits: [] };
-}
-
-async function putDay(record: DayRecord) {
-  if (record.statuses.length || record.habits.length || record.note?.trim()) await db.days.put(record);
-  else await db.days.delete(record.date);
-}
-
 export function readDays(dates: string[]) {
-  return db.days.bulkGet(dates);
+  return db.days.bulkGet(dates.map(personalKey));
 }
 
 export function writeStatuses(date: string, statuses: string[]) {
-  return writeInOrder(() => db.transaction('rw', db.days, async () => {
-    const record = await getDay(date);
-    await putDay({ ...record, statuses: statuses.slice(0, MAX_STATUSES) });
-  }));
+  return writeInOrder(() => db.days.upsert(personalKey(date), { date, statuses: statuses.slice(0, MAX_STATUSES) }));
 }
 
 export function writeNote(date: string, note: string) {
-  return writeInOrder(() => db.transaction('rw', db.days, async () => {
-    const record = await getDay(date);
-    if (note.trim()) record.note = note;
-    else delete record.note;
-    await putDay(record);
-  }));
+  return writeInOrder(() => db.days.upsert(personalKey(date), { date, note: note.trim() ? note : '' }));
 }
 
 export function toggleHabit(date: string, habitId: string) {
   return writeInOrder(() => db.transaction('rw', db.days, db.habits, async () => {
     if (!await db.habits.get(habitId)) return;
-    const record = await getDay(date);
-    record.habits = record.habits.includes(habitId)
-      ? record.habits.filter(id => id !== habitId) : [...record.habits, habitId];
-    await putDay(record);
+    const id = personalKey(date);
+    const record = await db.days.get(id);
+    const habits = record?.habits?.includes(habitId) ? remove([habitId]) : add([habitId]);
+    await db.days.upsert(id, { date, habits });
   }));
 }
 
@@ -70,7 +54,7 @@ export function addHabit() {
 export function deleteHabit(id: string) {
   return writeInOrder(() => db.transaction('rw', db.habits, db.days, async () => {
     await db.habits.delete(id);
-    const affected = await db.days.filter(record => record.habits.includes(id)).toArray();
-    for (const record of affected) await putDay({ ...record, habits: record.habits.filter(value => value !== id) });
+    const affected = await db.days.filter(record => Boolean(record.habits?.includes(id))).primaryKeys();
+    await db.days.where(':id').anyOf(affected).modify({ habits: remove([id]) });
   }));
 }

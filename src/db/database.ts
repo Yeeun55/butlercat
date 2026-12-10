@@ -1,5 +1,8 @@
 import type { TAG_COLORS } from '../utils/tags';
 import Dexie, { type Table } from 'dexie';
+import dexieCloud from 'dexie-cloud-addon';
+
+export const databaseUrl: string | undefined = import.meta.env.VITE_DEXIE_CLOUD_URL;
 
 export const SECTION_TYPES = ['event', 'checklist', 'timeline', 'memo'] as const;
 
@@ -27,9 +30,10 @@ export interface Tag {
 }
 
 export interface DayRecord {
+  id: string;
   date: string;
-  statuses: string[];
-  habits: string[];
+  statuses?: string[];
+  habits?: string[];
   note?: string;
 }
 
@@ -41,10 +45,6 @@ export interface Habit {
   order: number;
 }
 
-const DAY_SCHEMA_VERSION = 3;
-const BASE_SCHEMA_VERSION = 1;
-const TAG_COLOR_SCHEMA_VERSION = 2;
-
 class ButlercatDatabase extends Dexie {
   declare days: Table<DayRecord, string>;
   declare habits: Table<Habit, string>;
@@ -53,17 +53,28 @@ class ButlercatDatabase extends Dexie {
   declare settings: Table<{ key: string; value: number }, string>;
 
   constructor() {
-    super('butlercat');
-    this.version(BASE_SCHEMA_VERSION).stores({
+    super(databaseUrl ? 'butlercat-cloud' : 'butlercat-dev', { addons: databaseUrl ? [dexieCloud] : [] });
+    this.version(1).stores({
       blocks: 'id, date, [date+order]',
       tags: 'id, name',
+      days: 'id, date',
+      habits: 'id, order',
+      settings: 'key',
     });
-    this.version(TAG_COLOR_SCHEMA_VERSION).stores({ settings: 'key' });
-    this.version(DAY_SCHEMA_VERSION).stores({ days: 'date', habits: 'id, order' });
+    if (databaseUrl) this.cloud.configure({
+      databaseUrl,
+      requireAuth: true,
+      unsyncedTables: ['settings'],
+    });
   }
 }
 
 export const db = new ButlercatDatabase();
+
+// Dates and tag names can be identical across private user accounts.
+export function personalKey(value: string) {
+  return databaseUrl ? JSON.stringify([db.cloud.currentUserId, value]) : value;
+}
 
 let pendingWrites: Promise<unknown> = Promise.resolve();
 

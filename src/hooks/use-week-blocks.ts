@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { afterWrites, db, writeInOrder, type Block, type SectionType, type Tag } from '../db/database';
+import { afterWrites, databaseUrl, db, writeInOrder, type Block, type SectionType, type Tag } from '../db/database';
 import { writeNewTags, writeTaggedBlock } from '../db/tag-storage';
 
 import type { CopiedBlock } from '../utils/block-clipboard';
@@ -34,20 +34,37 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
   const [rows, setRows] = useState<WeekRow[] | null>(null);
   const [error, setError] = useState('');
   const drafts = useRef(new Set<string>());
+  const writes = useRef(0);
 
   useEffect(() => {
     let active = true;
-    afterWrites(() => db.blocks.where('date').between(firstDate, lastDate, true, true).sortBy('order'))
-      .then(blocks => {
-        if (active) setRows(blocks.map(block => ({ block })));
-      })
-      .catch(() => {
+    let latest = 0;
+    async function refresh() {
+      const request = ++latest;
+      try {
+        const revision = writes.current;
+        const blocks = await afterWrites(() => db.blocks.where('date').between(firstDate, lastDate, true, true).sortBy('order'));
+        if (!active || request !== latest) return;
+        if (revision !== writes.current) { void refresh(); return; }
+        setRows(current => {
+          const motions = new Map(current?.map(row => [row.block.id, row.motion]));
+          const stored = new Set(blocks.map(block => block.id));
+          const transient = current?.filter(({ block, motion }) => !stored.has(block.id)
+            && block.date >= firstDate && block.date <= lastDate && (drafts.current.has(block.id) || motion === 'leave')) ?? [];
+          return [...blocks.map(block => ({ block, motion: motions.get(block.id) })), ...transient]
+            .sort((a, b) => a.block.order - b.block.order);
+        });
+      } catch {
         if (active) setError('이번 주 블록을 불러올 수 없습니다.');
-      });
-    return () => { active = false; };
+      }
+    }
+    const subscription = databaseUrl ? db.cloud.events.syncComplete.subscribe(refresh) : undefined;
+    void refresh();
+    return () => { active = false; subscription?.unsubscribe(); };
   }, [firstDate, lastDate]);
 
   function record(write: () => Promise<unknown>) {
+    writes.current++;
     void writeInOrder(write).catch(() => setError('로컬 저장소에 변경 사항을 기록하지 못했습니다.'));
   }
 
@@ -59,11 +76,12 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
   }
 
   function save(block: Block, updated: Block, created: Tag[]) {
-    if (!drafts.current.delete(block.id) && updated.text === block.text
+    const isNew = drafts.current.delete(block.id);
+    if (!isNew && updated.text === block.text
       && updated.start === block.start && updated.end === block.end && updated.tags === block.tags
       && updated.icon === block.icon && updated.color === block.color) return;
     setRows(current => current?.map(row => row.block.id === block.id ? { ...row, block: updated } : row) ?? null);
-    record(() => writeTaggedBlock(updated, created));
+    record(() => writeTaggedBlock(updated, created, isNew ? undefined : block));
   }
 
   function saveSettings(block: Block, updated: Block, created: Tag[]) {

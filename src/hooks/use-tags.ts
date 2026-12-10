@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { afterWrites, writeInOrder, type Tag } from '../db/database';
+import { afterWrites, personalKey, writeInOrder, type Tag } from '../db/database';
 import { deleteTag, readTagCatalog, writeTag } from '../db/tag-storage';
 import { MAX_TAGS, TAG_LIMIT_MESSAGE, TAG_COLORS } from '../utils/tags';
 
@@ -55,7 +55,7 @@ export function useTags() {
       if (!tag) {
         if (catalog.current.size >= MAX_TAGS) { showError(TAG_LIMIT_MESSAGE); continue; }
         // 동시에 같은 이름을 입력한 탭들도 하나의 태그를 참조하게 한다.
-        tag = { id: 'tag-' + name, name, color: TAG_COLORS[nextColor.current++ % TAG_COLORS.length] };
+        tag = { id: personalKey('tag-' + name), name, color: TAG_COLORS[nextColor.current++ % TAG_COLORS.length] };
         pending.current.set(tag.id, tag);
         catalog.current.set(tag.id, tag);
         created.push(tag);

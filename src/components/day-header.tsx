@@ -42,7 +42,7 @@ export function DayHeader({ date, weekday, today, record, habits, readOnly, larg
         aria-label="상태 추가" onClick={e => openPicker(statuses.length, e.currentTarget)}><Plus className="planner-icon" /></button>}
     </div>
     <div className={styles.habits}>{habits.map(habit => {
-      const done = record?.habits.includes(habit.id) ?? false;
+      const done = record?.habits?.includes(habit.id) ?? false;
       const name = habit.name || '이름 없는 습관';
       return <button type="button" key={habit.id} role="checkbox" aria-checked={done} title={name} aria-label={name}
         style={tagStyle(habit.color)} onClick={() => toggleHabit(date, habit.id)}>{done ? habit.emoji : ''}</button>;
