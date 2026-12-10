@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import styles from './block-settings.module.css';
 
 const GAP = 8;
@@ -37,6 +38,7 @@ export function SettingsDialog({ label, x, y, alignRight, onClose, children }: P
         if (event.target === event.currentTarget && (event.clientX < r.left || event.clientX > r.right
           || event.clientY < r.top || event.clientY > r.bottom)) onClose();
       }}>
+      <div className={styles.dialogHead}><strong>{label}</strong><button className="icon-button" title="닫기" aria-label="닫기" onClick={onClose}><X size={15}/></button></div>
       <div className={styles.fields}>{children}</div>
     </dialog>
   );

@@ -314,7 +314,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
         {boxes.map(({ block, start, lane, left, width, height, size, time }) => {
           const tag = tags.get(block.tags[0]);
           const label = (block.text + ' ' + time).trim();
-          return <button key={block.id} type="button" disabled={readOnly} className={styles.event}
+          return <button key={block.id} data-timed-id={block.id} type="button" disabled={readOnly} className={styles.event}
             title={label} aria-label={label} data-size={size} data-dragging={preview?.id === block.id || undefined}
             style={{ ...(tag && tagStyle(tag.color)), top: (start / HOUR - hours.first) * hourHeight,
               height, width, left, zIndex: lane + 1 }}

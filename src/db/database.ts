@@ -45,7 +45,17 @@ export interface Habit {
   order: number;
 }
 
+export interface NotebookPage {
+  id: string;
+  title: string;
+  body: string;
+  updatedAt: number;
+  pinned: boolean;
+  trashed: boolean;
+}
+
 class ButlercatDatabase extends Dexie {
+  declare notes: Table<NotebookPage, string>;
   declare days: Table<DayRecord, string>;
   declare habits: Table<Habit, string>;
   declare blocks: Table<Block, string>;
@@ -61,9 +71,11 @@ class ButlercatDatabase extends Dexie {
       habits: 'id, order',
       settings: 'key',
     });
+    this.version(2).stores({ notes: 'id, updatedAt' });
     if (databaseUrl) this.cloud.configure({
       databaseUrl,
       requireAuth: true,
+      customLoginGui: true,
       unsyncedTables: ['settings'],
     });
   }
@@ -77,10 +89,18 @@ export function personalKey(value: string) {
 }
 
 let pendingWrites: Promise<unknown> = Promise.resolve();
+let outstandingWrites = 0;
+function protectWrite(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = '';
+}
 
 // 편집 종료와 태그 해제가 같은 클릭에서 일어나도 화면에서 반영한 순서대로 기록한다.
 export function writeInOrder<T>(operation: () => Promise<T>): Promise<T> {
-  const result = pendingWrites.then(operation);
+  if (outstandingWrites++ === 0) window.addEventListener('beforeunload', protectWrite);
+  const result = pendingWrites.then(operation).finally(() => {
+    if (--outstandingWrites === 0) window.removeEventListener('beforeunload', protectWrite);
+  });
   pendingWrites = result.catch(() => undefined);
   return result;
 }

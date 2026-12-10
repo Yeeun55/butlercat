@@ -1,12 +1,12 @@
 import { Square, SquareCheck } from 'lucide-react';
-import type { CSSProperties, Ref } from 'react';
+import type { CSSProperties } from 'react';
 import styles from './day-note.module.css';
 
 const LINE = /^([ \t]*)(?:(#{1,3}) |(>) |[-*] \[([ xX])\] |([-*]) |(\d+)\. )?(.*)$/;
 const INDENT_WIDTH = 4;
 
-export function EssayView({ ref, text, minHeight }: { ref: Ref<HTMLDivElement>; text: string; minHeight: number }) {
-  return <div ref={ref} className={styles.view} aria-label="에세이" style={{ minHeight }}>
+export function EssayView({ text, label }: { text: string; label: string }) {
+  return <div className={styles.view} aria-label={label} role="region">
     {text.split(/\r?\n/).map((line, index) => {
       if (/^(?:-{3,}|\*{3,})$/.test(line.trim())) return <hr key={index} />;
       const [, indent, heading, quote, todo, bullet, number, body] = LINE.exec(line)!;

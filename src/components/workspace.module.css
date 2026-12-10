@@ -1,0 +1,31 @@
+.top { border-bottom: 1px solid var(--line); background: var(--paper); }
+.bar { max-width: 1680px; min-height: 66px; padding: 10px clamp(18px, 3.4vw, 60px); margin: auto; display: flex; align-items: center; gap: clamp(16px, 4vw, 65px); }
+.home { text-decoration: none; display: inline-flex; }
+.nav, .tools, .nav a, .search, .sync { display: flex; align-items: center; }
+.nav { gap: 4px; }
+.nav a { gap: 7px; min-height: 36px; padding: 0 13px; border-radius: 8px; color: var(--muted); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.nav a:hover { background: var(--soft-hover); }
+.nav a[aria-current] { background: var(--accent-soft); color: var(--accent); }
+.tools { margin-left: auto; gap: 16px; }
+.search { background: transparent; border: 1px solid var(--line); height: 34px; gap: 8px; color: var(--muted); border-radius: 7px; padding: 0 9px; font-size: 13px; }
+.search:hover { border-color: var(--strong-line); }
+.search kbd { font: 11px/1.2 ui-monospace, monospace; color: var(--muted); margin-left: 10px; }
+.sync { gap: 6px; font-size: 12px; color: var(--muted); }
+.sync[data-error] { color: var(--danger); }
+@media (max-width: 760px) {
+  .bar { min-height: 58px; gap: 12px; padding: 6px 15px; }
+  .home :global(.brand) { font-size: 22px; gap: 6px; }
+  .home :global(.brand-mark) { width: 28px; height: 30px; }
+  .home :global(.brand-mark) svg { width: 20px; height: 20px; }
+  .nav { gap: 1px; }
+  .nav a { min-height: 42px; padding: 0 9px; font-size: 13px; }
+  .nav svg, .search span, .search kbd, .sync span { display: none; }
+  .tools { gap: 4px; }
+  .search { border: 0; height: 42px; width: 36px; padding: 0; justify-content: center; }
+}
+@media (max-width: 365px) { .bar { gap: 6px; padding-inline: 10px; } .nav a { padding-inline: 7px; } }
+.top { position: sticky; top: 0; z-index: 12; }
+button.sync { padding: 0 4px; min-height: 34px; border: 0; border-radius: 6px; background: transparent; }
+button.sync:hover { background: var(--hover); }
+.account { overflow-wrap: anywhere; }
+@media (max-width: 760px) { button.sync { min-width: 32px; min-height: 42px; } }

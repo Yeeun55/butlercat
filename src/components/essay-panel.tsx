@@ -33,7 +33,7 @@ export function EssayPanel({ date, readOnly, onDate, onClose }: {
     '--day-color': 'var(--' + weekday.toLowerCase() + ')', width: Math.max(MIN_WIDTH, dragWidth ?? width), maxWidth: MAX_WIDTH_RATIO * 100 + 'vw',
   } as CSSProperties}>
     <header><button title="이전 날" onClick={() => onDate(localDateKey(addDays(current, -1)))}><ChevronLeft className="planner-icon" /></button>
-      <div><strong>{weekday}</strong><time dateTime={date}>{date.replaceAll('-', '.')}</time></div>
+      <div><strong>{current.toLocaleDateString('ko-KR', { weekday: 'long' })}</strong><time dateTime={date}>{date.replaceAll('-', '.')}</time></div>
       <button title="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ChevronRight className="planner-icon" /></button>
       <button title="닫기 (Esc)" onClick={onClose}><X className="planner-icon" /></button></header>
     <div className={styles.body}><DayNote key={date} date={date} readOnly={readOnly} note={record?.note} /></div>

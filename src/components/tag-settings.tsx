@@ -23,12 +23,12 @@ export function TagSettings({ tag, x, y, onUpdate, onDelete, onClose }: Props) {
     {confirming ? <div className={styles.confirm}>모든 블록에서 이 태그를 지울까요?
       <div><button onClick={() => setConfirming(false)}>취소</button><button className={styles.danger} onClick={onDelete}>삭제</button></div>
     </div> : <>
-      <fieldset><legend>Icon</legend><div className={styles.options}>
+      <fieldset><legend>아이콘</legend><div className={styles.options}>
         <button className={styles.tool} title="아이콘 없음" aria-pressed={!tag.icon} onClick={() => onUpdate({ ...tag, icon: undefined })}><Ban className="planner-icon" /></button>
         {TAG_ICONS.map(({ Icon, id, name }) => <button key={id} className={styles.tool} title={name} aria-pressed={tag.icon === id}
           onClick={() => onUpdate({ ...tag, icon: id })}><Icon className="planner-icon" /></button>)}
       </div></fieldset>
-      <fieldset><legend>Color</legend><div className={styles.options}>{TAG_COLORS.map(color => <button key={color}
+      <fieldset><legend>색상</legend><div className={styles.options}>{TAG_COLORS.map(color => <button key={color}
         className={styles.tool} style={tagStyle(color)} title={color} aria-pressed={tag.color === color}
         onClick={() => onUpdate({ ...tag, color })}><span className={styles.swatch} style={{ background: 'var(--tag-dot)' }} /></button>)}</div></fieldset>
     </>}

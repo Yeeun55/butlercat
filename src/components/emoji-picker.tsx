@@ -32,7 +32,7 @@ export function EmojiPicker({ label, x, y, current, onPick, onRemove, onClose }:
       <button type="button" key={emoji} aria-pressed={current === emoji} onClick={() => pick(emoji)}>{emoji}</button>
     ))}</div>
     <form className={styles.custom} onSubmit={event => { event.preventDefault(); if (first) pick(first); }}>
-      <input aria-label="직접 입력" placeholder="직접 입력 (Win + .)" value={input} onChange={e => setInput(e.target.value)}
+      <input aria-label="직접 입력" placeholder="이모지 직접 입력" value={input} onChange={e => setInput(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && e.nativeEvent.isComposing) e.preventDefault(); }} />
       <button type="submit" disabled={!first}>확인</button>
     </form>

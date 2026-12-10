@@ -95,3 +95,16 @@
 .habitColors button { width: 13px; height: 13px; padding: 0; border: 0; border-radius: 50%; background: var(--tag-dot); }
 .habitColors button[aria-pressed='true'] { outline: 1px solid var(--tag-text); outline-offset: 1px; }
 .addHabit { display: flex; justify-content: center; align-items: center; gap: 4px; border: 1px dashed var(--strong-line); padding: 4px; background: transparent; color: var(--muted); font: inherit; border-radius: 4px; }
+
+.dialogHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.dialogHead strong { color: var(--ink); font-size: 14px; }
+.dialogHead :global(.icon-button) { width: 28px; min-height: 28px; }
+.panel { border-radius: 12px; box-shadow: 0 8px 30px #29382023; }
+@media (pointer: coarse) {
+  .panel button { min-height: 32px; }
+  .panel input { font-size: 16px; }
+}
+.textField { display: grid; gap: 5px; color: var(--muted); font-size: 12px; }
+.textField input { font-size: 14px; color: var(--text); }
+.deleteBlock { display: flex; align-items: center; gap: 6px; justify-self: start; border: 0; border-radius: 5px; padding: 4px; font: inherit; color: var(--danger); background: transparent; }
+.deleteBlock:hover { background: #f7ece6; }

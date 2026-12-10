@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, Ellipsis, X } from 'lucide-react';
 import { displayText, SECTION_LABELS, timelineProblem } from '../utils/block-content';
 import type { Block, Tag } from '../db/database';
 import { clickedOffset, editBlock, editorText, flattenKeepingCaret, isCompositionKey, leavesEditor, readEditorText, selectBlock, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
@@ -28,6 +28,7 @@ interface Props {
 export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, onDetach, settingsOpen, onSettings, picked, onPick }: Props) {
   const editor = useRef<HTMLDivElement>(null);
   const finished = useRef(false);
+  const touch = useRef(false);
   const mode = focus?.mode;
   const text = displayText(block);
   const [issue, setIssue] = useState('');
@@ -43,9 +44,28 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
   }
 
   useEffect(() => {
+    if (mode !== 'edit') return;
+    function leavePage(event: BeforeUnloadEvent) {
+      const node = editor.current;
+      if (node && !finished.current && readEditorText(node) !== text) {
+        event.preventDefault(); event.returnValue = '';
+      }
+    }
+    function background() {
+      if (document.visibilityState === 'hidden') editor.current?.blur();
+    }
+    window.addEventListener('beforeunload', leavePage);
+    document.addEventListener('visibilitychange', background);
+    return () => {
+      window.removeEventListener('beforeunload', leavePage);
+      document.removeEventListener('visibilitychange', background);
+    };
+  }, [mode, text]);
+
+  useEffect(() => {
     if (mode !== 'edit' || block.type !== 'timeline' || settingsOpen) return;
     function guard(event: Event) {
-      if (event.target instanceof Node && !editor.current?.contains(event.target) && !validate()) {
+      if (event.target instanceof Element && !event.target.closest('[data-cancel-block]') && !editor.current?.contains(event.target) && !validate()) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -161,7 +181,7 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
       {Icon && <Icon className={`planner-icon ${styles.eventIcon}`} aria-hidden="true" />}
       {block.type === 'checklist' && (
         <button type="button" role="checkbox" className={styles.check} aria-checked={Boolean(block.checked)}
-          tabIndex={-1} aria-label="완료 전환" title="완료 전환"
+          disabled={readOnly} aria-label="완료 전환" title="완료 전환"
           onMouseDown={event => event.preventDefault()} onClick={() => onToggle(block)}>
           {block.checked && <Check size={10} strokeWidth={3} aria-hidden="true" />}
         </button>
@@ -169,7 +189,12 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
       <div ref={editor} aria-invalid={Boolean(issue) || undefined}
         onInput={() => { if (issue) setIssue(''); }} className={styles.editor} role="textbox" aria-label={SECTION_LABELS[block.type]}
         data-type={block.type} data-checked={block.checked || undefined}
-        aria-multiline="true" tabIndex={-1} contentEditable={focus ? 'plaintext-only' : false}
+        aria-multiline="true" aria-readonly={readOnly} tabIndex={readOnly ? -1 : 0}
+        data-placeholder={block.type === 'timeline' ? '09:00 ~ 10:00 할 일' : SECTION_LABELS[block.type] + ' 입력…'}
+        onPointerDown={event => { touch.current = event.pointerType === 'touch'; }}
+        onFocus={event => {
+          if (!readOnly && !focus && event.currentTarget.matches(':focus-visible')) onFocus(selectBlock(block.date, block.type, block));
+        }} contentEditable={focus && !readOnly ? 'plaintext-only' : false}
         data-block-id={block.id} data-mode={mode} data-armed={mode === 'select' ? '' : undefined}
         onKeyDown={keyDown} onBlur={() => { if (mode === 'edit' && !settingsOpen) finish('blur'); }}
         onMouseDown={event => {
@@ -182,11 +207,17 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
             document.activeElement.blur();
           }
           if (picking) { onPick(block, event.shiftKey); return; }
-          if (mode !== 'select') { onFocus(selectBlock(block.date, block.type, block)); return; }
+          if (!touch.current && mode !== 'select') { onFocus(selectBlock(block.date, block.type, block)); return; }
           const offset = clickedOffset(event.currentTarget, event.clientX, event.clientY);
           onFocus(editBlock(block, offset ?? 'end'));
         }}
       />
+      {!readOnly && <button type="button" className={styles.blockMenu} aria-label={SECTION_LABELS[block.type] + ' 설정'} title="블록 설정"
+        onMouseDown={event => event.preventDefault()} onClick={event => {
+          if (!validate()) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, box.left, box.bottom + 4);
+        }}><Ellipsis size={14} /></button>}
       {tags.length > 0 && (
         <div className={tagStyles.dots}>
           {tags.map(tag => (
@@ -199,7 +230,7 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
         </div>
       )}
     </div>
-    {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue}</div>}
+    {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue} <button type="button" data-cancel-block="" onMouseDown={e => e.preventDefault()} onClick={() => finish('cancel')}>편집 취소</button></div>}
     </>
   );
 }

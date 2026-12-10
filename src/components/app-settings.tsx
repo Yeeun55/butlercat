@@ -6,6 +6,7 @@ import styles from './block-settings.module.css';
 
 interface Props {
   anchor: DOMRect;
+  readOnly: boolean;
   habits: Habit[];
   font: number;
   size: number;
@@ -22,20 +23,20 @@ interface Props {
 
 export function AppSettings(p: Props) {
   return <SettingsDialog label="앱 설정" x={p.anchor.right} y={p.anchor.bottom + 4} alignRight onClose={p.onClose}>
-    <fieldset><legend>Font</legend><div className={styles.choices}>
+    <fieldset><legend>글꼴</legend><div className={styles.choices}>
       {FONTS.map((font, i) => <button key={font.name} style={{ fontFamily: font.family }} aria-pressed={p.font === i}
         onClick={() => p.onFont(i)}>{font.name}</button>)}
     </div></fieldset>
-    <fieldset><legend>Size</legend><div className={styles.sizes}>
+    <fieldset><legend>글자 크기</legend><div className={styles.sizes}>
       {FONT_SIZES.map(px => <button key={px} aria-pressed={p.size === px} onClick={() => p.onSize(px)}>{px}</button>)}
     </div></fieldset>
-    <fieldset><legend>Timeline</legend><div className={styles.choices}>
+    <fieldset><legend>타임라인</legend><div className={styles.choices}>
       {['목록', '캘린더'].map((name, i) => <button key={name} aria-pressed={p.view === i} onClick={() => p.onView(i)}>{name}</button>)}
     </div></fieldset>
-    <fieldset><legend>Block</legend><button className={styles.switchRow} role="switch" aria-checked={p.dots}
+    <fieldset><legend>블록</legend><button className={styles.switchRow} role="switch" aria-checked={p.dots}
       onClick={() => p.onDots(!p.dots)}>태그 점 보기<span aria-hidden="true" /></button>
       <button className={styles.switchRow} role="switch" aria-checked={p.between} onClick={() => p.onBetween(!p.between)}>
         블록 사이 추가 버튼<span aria-hidden="true" /></button></fieldset>
-    <fieldset><legend>Habit</legend><HabitSettings habits={p.habits} /></fieldset>
+    {!p.readOnly && <fieldset><legend>습관</legend><HabitSettings habits={p.habits} /></fieldset>}
   </SettingsDialog>;
 }
