@@ -18,5 +18,5 @@
 .docBar { margin-bottom: 14px; }
 .title { width: 100%; margin: 0 0 14px; padding: 4px 0; border: 0; color: var(--text); background: transparent; font: inherit; font-size: 21px; font-weight: 600; }
 .title::placeholder { color: var(--muted); }
-.sheet textarea, .sheet [role=region] { min-height: 40vh; }
+.sheet { --note-min-height: 40vh; }
 .sheet footer { padding-top: 7px; font-size: 11px; color: #696863; }

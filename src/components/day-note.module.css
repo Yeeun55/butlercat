@@ -1,21 +1,23 @@
 .note { min-width: 0; padding: 6px 10px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fbfbfa; }
 .note:focus-within { border-color: var(--strong-line); }
-.toolbar { display: flex; gap: 2px; padding-bottom: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
-.toolbar button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
-.toolbar button:hover { background: var(--hover); color: var(--text); }
-.toolbar :global(.planner-icon), .marker :global(.planner-icon) { --icon-size: 14px; }
-.note textarea, .view { padding: 6px; font: inherit; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.note textarea { display: block; width: 100%; overflow: hidden; resize: none; border: 0; outline: none; color: inherit; background: transparent; tab-size: 4; }
-.note textarea::placeholder { color: var(--muted); opacity: .5; }
-.view > * { margin-left: calc(var(--indent, 0) * 24px); }
-.view hr { margin-block: 10px; border: 0; border-top: 1px solid var(--line); }
-.heading { margin-top: 6px; font-weight: 600; }
-.heading[data-level='1'] { font-size: 1.45em; }
-.heading[data-level='2'] { font-size: 1.25em; }
-.heading[data-level='3'] { font-size: 1.1em; }
-.quote { border-left: 3px solid var(--strong-line); padding-left: 10px; color: var(--muted); }
-.item { display: flex; gap: 6px; }
-.marker { display: inline-flex; align-items: center; justify-content: flex-end; min-width: 1.2em; height: 1.6em; color: var(--muted); }
-.item[data-done] > span:last-child { color: var(--muted); text-decoration: line-through; }
-.toolbar .preview { display: inline-flex; align-items: center; gap: 5px; width: auto; padding-inline: 6px; margin-left: auto; font: inherit; font-size: 12px; }
-@media (pointer: coarse) { .note textarea { font-size: max(16px, 1em); } }
+.note :global(.cm-editor) { font: inherit; color: inherit; background: transparent; }
+.note :global(.cm-editor.cm-focused) { outline: none; }
+.note :global(.cm-scroller) { font: inherit; line-height: 1.6; overflow: visible; }
+.note :global(.cm-content) { min-width: 0; min-height: var(--note-min-height, 1.6em); padding: 6px; caret-color: var(--text); }
+.note :global(.cm-line) { padding: 0; }
+.note :global(.cm-placeholder) { color: #696863; }
+.note .heading { font-weight: 600; line-height: 1.45; }
+.heading[aria-level='1'] { font-size: 1.45em; }
+.heading[aria-level='2'] { font-size: 1.25em; }
+.heading[aria-level='3'] { font-size: 1.1em; }
+.note .quote { border-left: 3px solid var(--strong-line); padding-left: 10px; color: #696863; }
+.note code, .note .codeBlock { font-family: ui-monospace, monospace; background: var(--hover); }
+.note code { border-radius: 3px; padding-inline: 2px; }
+.note .codeBlock { padding-inline: 6px; }
+.note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.syntax, .bullet, .done { color: #696863; }
+.done { text-decoration: line-through; }
+.taskBox { width: 1em; height: 1em; margin: 0; vertical-align: -.12em; accent-color: var(--text); cursor: pointer; }
+.taskBox:disabled { cursor: default; }
+.divider { display: inline-block; width: 100%; border-top: 1px solid var(--line); vertical-align: middle; }
+@media (pointer: coarse) { .note :global(.cm-content[contenteditable=true]) { font-size: max(16px, 1em); } }

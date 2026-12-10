@@ -1,15 +1,66 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Heading, List, ListOrdered, ListTodo, Quote, Minus, Eye, PencilLine } from 'lucide-react';
-import { toggleLineStyle, indentLines, insertDivider, continueList, type TextEdit } from '../utils/essay-editing';
-import { EssayView } from './essay-view';
+import { useLayoutEffect, useRef } from 'react';
+import { Compartment, EditorState, Transaction } from '@codemirror/state';
+import { EditorView, keymap, placeholder as placeholderText } from '@codemirror/view';
+import { indentUnit } from '@codemirror/language';
+import { history, historyKeymap, indentLess, indentMore, insertNewlineAndIndent, insertTab, standardKeymap } from '@codemirror/commands';
+import { deleteMarkupBackward, insertNewlineContinueMarkupCommand, markdownLanguage } from '@codemirror/lang-markdown';
 import styles from './day-note.module.css';
+import { markdownFormatting } from './markdown-formatting';
 
-const TOOLS = [
-  ['heading', '제목', Heading], ['bullet', '글머리 목록', List], ['number', '번호 목록', ListOrdered],
-  ['todo', '할 일 목록', ListTodo], ['quote', '인용', Quote], ['divider', '구분선', Minus],
-] as const;
+const continueMarkup = insertNewlineContinueMarkupCommand({ nonTightLists: false });
+const bindings = keymap.of([
+  { key: 'Enter', run: continueMarkup },
+  { key: 'Backspace', run: deleteMarkupBackward },
+  { key: 'Tab', shift: indentLess, run: view => {
+    const range = view.state.selection.main;
+    return !range.empty || /^\s*(?:[-+*]|\d+[.)])\s/.test(view.state.doc.lineAt(range.head).text) ? indentMore(view) : insertTab(view);
+  } },
+  { key: 'Escape', stopPropagation: true, run: view => { view.contentDOM.blur(); return true; } },
+  ...historyKeymap,
+  // The workspace handles Ctrl+K for search, including on Mac.
+  ...standardKeymap.filter(binding => binding.key !== 'Ctrl-k' && binding.mac !== 'Ctrl-k'),
+]);
 
-interface Props {
+const markdownInput = EditorView.domEventHandlers({ beforeinput(event, view) {
+  if (!event.cancelable || event.isComposing || view.compositionStarted) return false;
+  const { state } = view;
+  const range = state.selection.main;
+  // Replacing several rendered lines through the DOM can leave a trailing line break.
+  if (event.inputType === 'insertText' && event.data !== null && !range.empty && state.doc.lineAt(range.from).to < range.to) {
+    view.dispatch(state.replaceSelection(event.data), { userEvent: 'input.type', scrollIntoView: true });
+    return true;
+  }
+  // An EditContext keyboard can send the next character before deferred Enter is replayed.
+  if (!('editContext' in view.contentDOM) || !view.contentDOM.editContext) return false;
+  if (event.inputType === 'insertParagraph') return continueMarkup(view) || insertNewlineAndIndent(view);
+  if (event.inputType === 'insertLineBreak') return insertNewlineAndIndent(view);
+  return false;
+} });
+
+function editingMode({ readOnly, label, placeholder }: MarkdownEditorProps) {
+  return [
+    EditorState.readOnly.of(Boolean(readOnly)), EditorView.editable.of(!readOnly),
+    EditorView.contentAttributes.of(readOnly ? { 'aria-label': label, tabindex: '0' } : {
+      'aria-label': label, spellcheck: 'true',
+      'aria-description': '마크다운 입력, Tab으로 들여쓰기, Esc로 편집 영역에서 나가기',
+    }),
+    readOnly ? [] : [bindings, markdownInput, placeholderText(placeholder)],
+  ];
+}
+
+// Patch the changed range so a cloud update outside the caret preserves selection and undo history.
+function receiveText(view: EditorView, text: string) {
+  const next = text.replace(/\r\n?/g, '\n');
+  const old = view.state.doc.toString();
+  if (old === next) return;
+  let from = 0, oldEnd = old.length, newEnd = next.length;
+  while (from < oldEnd && from < newEnd && old[from] === next[from]) from++;
+  while (oldEnd > from && newEnd > from && old[oldEnd - 1] === next[newEnd - 1]) { oldEnd--; newEnd--; }
+  view.dispatch({ changes: { from, to: oldEnd, insert: next.slice(from, newEnd) },
+    annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)] });
+}
+
+interface MarkdownEditorProps {
   label: string;
   placeholder: string;
   text: string;
@@ -18,85 +69,82 @@ interface Props {
   dayEssay?: boolean;
 }
 
-export function MarkdownEditor({ label, text, onChange, readOnly, placeholder, dayEssay = false }: Props) {
-  const container = useRef<HTMLDivElement>(null);
-  const [preview, setPreview] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const showPreview = readOnly || preview;
-  useLayoutEffect(() => {
-    const node = field.current;
-    if (!node) return;
-    function size() {
-      if (!node) return;
-      node.style.height = '0';
-      node.style.height = node.scrollHeight + 'px';
-    }
-    size();
-    let width = node.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (width !== node.clientWidth) { width = node.clientWidth; size(); }
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [text, showPreview]);
+export function MarkdownEditor(props: MarkdownEditorProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<EditorView | null>(null);
+  const deferredText = useRef<string | null>(null);
+  const latest = useRef(props);
+  const mode = useRef<Compartment | null>(null);
+  useLayoutEffect(() => { latest.current = props; });
 
   useLayoutEffect(() => {
-    const box = container.current;
-    if (!dayEssay || !box) return;
-    const page = box.querySelector<HTMLElement>('textarea, [role="region"]');
-    if (!page) return;
+    const parent = host.current!;
+    const access = new Compartment();
+    mode.current = access;
+    let compositionFrame = 0;
+    function finishComposition() {
+      if (deferredText.current === null) return;
+      cancelAnimationFrame(compositionFrame);
+      compositionFrame = requestAnimationFrame(() => {
+        if (!view.compositionStarted && deferredText.current !== null) {
+          receiveText(view, deferredText.current);
+          deferredText.current = null;
+        }
+      });
+    }
+    const view = new EditorView({
+      parent,
+      doc: latest.current.text,
+      extensions: [
+        markdownLanguage, markdownFormatting, history(), EditorView.lineWrapping,
+        EditorState.tabSize.of(4), indentUnit.of('\t'), access.of(editingMode(latest.current)),
+        EditorView.updateListener.of(update => {
+          if (update.docChanged && update.transactions.some(tr => tr.docChanged && !tr.annotation(Transaction.remote))) {
+            deferredText.current = null;
+            latest.current.onChange(update.state.doc.toString());
+          }
+        }),
+        EditorView.domEventObservers({ compositionend: finishComposition, blur: finishComposition }),
+      ],
+    });
+    editor.current = view;
+    return () => {
+      cancelAnimationFrame(compositionFrame);
+      editor.current = null; mode.current = null;
+      view.destroy();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const view = editor.current;
+    if (!view) return;
+    if (view.compositionStarted) deferredText.current = props.text;
+    else { deferredText.current = null; receiveText(view, props.text); }
+  }, [props.text]);
+  useLayoutEffect(() => {
+    if (editor.current && mode.current) editor.current.dispatch({ effects: mode.current.reconfigure(editingMode(latest.current)) });
+  }, [props.readOnly, props.label, props.placeholder]);
+
+  useLayoutEffect(() => {
+    const parent = host.current;
+    const page = editor.current?.contentDOM;
+    if (!props.dayEssay || !parent || !page) return;
     const measure = () => {
-      const mobile = matchMedia('(max-width: 760px)').matches;
-      page.style.minHeight = (mobile ? 180 : Math.max(160, window.innerHeight - page.getBoundingClientRect().top - 32)) + 'px';
+      const height = matchMedia('(max-width: 760px)').matches ? 180 :
+        Math.max(160, innerHeight - page.getBoundingClientRect().top - 32);
+      parent.style.setProperty('--note-min-height', height + 'px');
     };
     const observer = new ResizeObserver(measure);
-    for (const sibling of box.closest('section')?.children ?? []) {
-      if (!sibling.contains(box)) observer.observe(sibling);
+    for (const sibling of parent.closest('section')?.children ?? []) {
+      if (!sibling.contains(parent)) observer.observe(sibling);
     }
     measure();
     window.addEventListener('resize', measure);
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
-  }, [dayEssay, showPreview]);
-
-  function apply(edit: TextEdit) {
-    const node = field.current;
-    if (!node) return;
-    node.focus();
-    if (node.value.slice(edit.from, edit.to) !== edit.text) {
-      node.setSelectionRange(edit.from, edit.to);
-      if (!document.execCommand(edit.text ? 'insertText' : 'delete', false, edit.text)) {
-        node.setRangeText(edit.text, edit.from, edit.to);
-        onChange(node.value);
-      }
-    }
-    node.setSelectionRange(edit.selectionStart, edit.selectionEnd);
-  }
-
-  return <div ref={container} className={styles.note}>
-    {!readOnly && <div className={styles.toolbar} role="toolbar" aria-label={label + ' 서식'}>
-      {!preview && TOOLS.map(([style, title, Icon]) => <button type="button" key={style} aria-label={title} title={title}
-        onMouseDown={event => event.preventDefault()} onClick={() => {
-          const node = field.current;
-          if (node) apply(style === 'divider' ? insertDivider(node.value, node.selectionStart)
-            : toggleLineStyle(node.value, node.selectionStart, node.selectionEnd, style));
-        }}><Icon className="planner-icon" /></button>)}
-      {!dayEssay && <button type="button" className={styles.preview} aria-pressed={preview} onClick={() => setPreview(!preview)}>
-        {preview ? <PencilLine size={14} /> : <Eye size={15} />}{preview ? '편집' : '미리보기'}
-      </button>}
-    </div>}
-    {showPreview ? <EssayView text={text} label={label + ' 미리보기'} /> :
-      <textarea ref={field} aria-label={label} aria-description="Tab으로 들여쓰기, Esc로 편집 영역에서 나가기" placeholder={placeholder} value={text}
-        onChange={event => onChange(event.target.value)} onKeyDown={event => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-          const { value, selectionStart, selectionEnd } = event.currentTarget;
-          if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) {
-            event.preventDefault(); apply(indentLines(value, selectionStart, selectionEnd, event.shiftKey));
-          } else if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
-            const edit = continueList(value, selectionStart, selectionEnd);
-            if (edit) { event.preventDefault(); apply(edit); }
-          } else if (event.key === 'Escape') {
-            event.preventDefault(); event.stopPropagation(); event.currentTarget.blur();
-          }
-        }} />}
-  </div>;
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      parent.style.removeProperty('--note-min-height');
+    };
+  }, [props.dayEssay]);
+  return <div ref={host} className={styles.note} data-markdown-editor="" />;
 }

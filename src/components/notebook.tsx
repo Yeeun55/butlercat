@@ -91,7 +91,7 @@ function NoteDocument({ note }: { note: NotebookPage }) {
         autoFocus={!note.title && !note.body && !note.trashed} value={title.text} onChange={event => title.change(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
-            event.preventDefault(); event.currentTarget.closest('article')?.querySelector('textarea')?.focus();
+            event.preventDefault(); event.currentTarget.closest('article')?.querySelector<HTMLElement>('[data-markdown-editor] [contenteditable]')?.focus();
           }
         }} />
       <MarkdownEditor label="메모 본문" placeholder="여기에서 생각을 이어가세요…" text={body.text}
