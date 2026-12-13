@@ -30,22 +30,22 @@ export function DayHeader({ date, weekday, today, record, habits, readOnly, larg
   }
   return <header className={styles.header} data-day={large || undefined}>
     <div className={styles.titleRow}><h2 id={date} className={styles.weekday}><button className={styles.openDay}
-      title={title} aria-label={title} onClick={e => { if (e.detail < 2) onOpen(); }}>{weekday}</button></h2>
-      {onEssay && <button className={styles.essay} title="에세이" aria-label="에세이" aria-pressed={Boolean(essayOpen)}
+      data-tooltip={title} aria-label={title} onClick={e => { if (e.detail < 2) onOpen(); }}>{weekday}</button></h2>
+      {onEssay && <button className={styles.essay} data-tooltip="에세이" aria-label="에세이" aria-pressed={Boolean(essayOpen)}
         data-filled={Boolean(record?.note?.trim()) || undefined} onClick={onEssay}><NotebookPen className="planner-icon" /></button>}
     </div>
     <div className={styles.dateRow}>
-      <time className={styles.date} dateTime={date} title={title} onClick={e => { if (e.detail < 2) onOpen(); }}
+      <time className={styles.date} dateTime={date} data-tooltip={title} onClick={e => { if (e.detail < 2) onOpen(); }}
         aria-current={date === today ? 'date' : undefined}>{date.replaceAll('-', '.')}</time>
       {statuses.map((emoji, i) => <button type="button" key={i} className={styles.status} disabled={readOnly}
-        aria-label={'상태 ' + emoji} title="상태 바꾸기" onClick={e => openPicker(i, e.currentTarget)}>{emoji}</button>)}
-      {!readOnly && statuses.length < MAX_STATUSES && <button type="button" className={styles.addStatus} title="상태 추가"
+        aria-label={'상태 ' + emoji} data-tooltip="상태 바꾸기" onClick={e => openPicker(i, e.currentTarget)}>{emoji}</button>)}
+      {!readOnly && statuses.length < MAX_STATUSES && <button type="button" className={styles.addStatus} data-tooltip="상태 추가"
         aria-label="상태 추가" onClick={e => openPicker(statuses.length, e.currentTarget)}><Plus className="planner-icon" /></button>}
     </div>
     <div className={styles.habits}>{habits.map(habit => {
       const done = record?.habits?.includes(habit.id) ?? false;
       const name = habit.name || '이름 없는 습관';
-      return <button type="button" key={habit.id} role="checkbox" disabled={readOnly} aria-checked={done} title={name} aria-label={name}
+      return <button type="button" key={habit.id} role="checkbox" disabled={readOnly} aria-checked={done} data-tooltip={name} aria-label={name}
         style={tagStyle(habit.color)} onClick={() => toggleHabit(date, habit.id)}>{done ? habit.emoji : ''}</button>;
     })}</div>
     {picker && !readOnly && <EmojiPicker label="날짜 상태" x={picker.x} y={picker.y} current={statuses[picker.index]}

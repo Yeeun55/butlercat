@@ -24,6 +24,8 @@
   --line: #e9e9e7;
   --strong-line: #d3d3cf;
   --hover: #f1f1ef;
+  --secondary-text: #696863;
+  --panel-shadow: 0 8px 24px rgb(55 53 47 / .09), 0 2px 5px rgb(55 53 47 / .05);
   --soft-hover: #f7f7f5;
   --selection: rgba(35, 131, 226, 0.14);
   --selection-border: rgba(35, 131, 226, 0.6);
@@ -96,11 +98,31 @@ body {
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .primary-button, .secondary-button, .text-button, .icon-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 28px;
-  padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--background);
+  padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--background);
   font: inherit; color: var(--text); cursor: pointer; text-decoration: none;
 }
-.primary-button:hover, .secondary-button:hover, .text-button:hover, .icon-button:hover { background: var(--hover); }
+:is(.primary-button, .secondary-button, .text-button, .icon-button):not(:disabled):hover { background: var(--hover); }
 .text-button, .icon-button { border-color: transparent; color: #696863; }
-.icon-button { width: 28px; padding: 0; }
+.icon-button { flex: none; width: 28px; padding: 0; }
+:is(.primary-button, .secondary-button, .text-button, .icon-button):disabled { opacity: .5; cursor: default; }
 .icon-button[aria-pressed=true] { color: var(--text); background: var(--hover); }
 :where(button, a, summary, input):focus-visible { outline: 2px solid var(--selection-border); outline-offset: 1px; }
+
+.tooltip {
+  position: fixed;
+  z-index: 1100;
+  width: max-content;
+  max-width: min(28ch, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: hidden;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--background);
+  box-shadow: var(--panel-shadow);
+  font: 500 11px/1.45 var(--font-body);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: tooltip-in var(--time-fast) var(--ease);
+}
+@keyframes tooltip-in { from { opacity: 0; } to { opacity: 1; } }

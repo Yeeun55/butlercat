@@ -302,7 +302,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
     });
   }
 
-  return <div ref={root} className={styles.calendar} aria-label="시간표" title="Ctrl+휠: 시간 축척 조절"
+  return <div ref={root} className={styles.calendar} aria-label="시간표" data-tooltip="Ctrl+휠: 시간 축척 조절"
     data-scroll={panelHeight !== null || undefined} style={panelHeight !== null ? { height: panelHeight } : undefined}>
     <div className={styles.hours} style={{ width: LABEL_WIDTH }}>
       {ticks.map(({ minute, top }) => <span key={minute} style={{ top }}>{tickLabel(minute)}</span>)}
@@ -315,7 +315,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
           const tag = tags.get(block.tags[0]);
           const label = (block.text + ' ' + time).trim();
           return <button key={block.id} data-timed-id={block.id} type="button" disabled={readOnly} className={styles.event}
-            title={label} aria-label={label} data-size={size} data-dragging={preview?.id === block.id || undefined}
+            data-tooltip={label} aria-label={label} data-size={size} data-dragging={preview?.id === block.id || undefined}
             style={{ ...(tag && tagStyle(tag.color)), top: (start / HOUR - hours.first) * hourHeight,
               height, width, left, zIndex: lane + 1 }}
             onPointerDown={event => startDrag(event, block)}

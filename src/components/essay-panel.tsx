@@ -32,12 +32,12 @@ export function EssayPanel({ date, readOnly, onDate, onClose }: {
   return <aside aria-label="에세이" className={styles.panel} style={{
     '--day-color': 'var(--' + weekday.toLowerCase() + ')', width: Math.max(MIN_WIDTH, dragWidth ?? width), maxWidth: MAX_WIDTH_RATIO * 100 + 'vw',
   } as CSSProperties}>
-    <header><button title="이전 날" onClick={() => onDate(localDateKey(addDays(current, -1)))}><ChevronLeft className="planner-icon" /></button>
+    <header><button aria-label="이전 날" data-tooltip="이전 날" onClick={() => onDate(localDateKey(addDays(current, -1)))}><ChevronLeft className="planner-icon" /></button>
       <div><strong>{weekday}</strong><time dateTime={date}>{date.replaceAll('-', '.')}</time></div>
-      <button title="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ChevronRight className="planner-icon" /></button>
-      <button title="닫기 (Esc)" onClick={onClose}><X className="planner-icon" /></button></header>
+      <button aria-label="다음 날" data-tooltip="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ChevronRight className="planner-icon" /></button>
+      <button aria-label="닫기 (Esc)" data-tooltip="닫기 (Esc)" onClick={onClose}><X className="planner-icon" /></button></header>
     <div className={styles.body}><DayNote key={date} date={date} readOnly={readOnly} note={record?.note} /></div>
-    <div className={styles.resizer} title="끌어서 너비 조절 · 두 번 클릭: 되돌리기" onDoubleClick={() => save(DEFAULT_WIDTH)}
+    <div className={styles.resizer} data-tooltip="끌어서 너비 조절 · 두 번 클릭: 되돌리기" onDoubleClick={() => save(DEFAULT_WIDTH)}
       onPointerDown={event => {
         if (event.button !== 0) return;
         const start = event.currentTarget.parentElement!.getBoundingClientRect().width;

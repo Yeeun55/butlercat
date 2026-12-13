@@ -56,11 +56,11 @@ export function TimeRange({ start, end, onChange, invalid, onValidate }: Props) 
           value={start} onChange={e => onChange(e.target.value, end)} /></label>
         <label>종료<input aria-label="종료 시간" aria-invalid={invalid} placeholder="17:00"
           value={end} onChange={e => onChange(start, e.target.value)} /></label>
-        <button type="button" className={styles.tool} aria-label="시간 지우기" title="시간 지우기"
+        <button type="button" className={styles.tool} aria-label="시간 지우기" data-tooltip="시간 지우기"
           onClick={() => onChange('', '')}><Eraser className="planner-icon" /></button>
       </div>
       <div className={styles.rail} aria-hidden="true" data-empty={!start && !end || undefined}
-        title="양 끝을 끌어 시간 조정 · 가운데를 끌어 구간 이동" onPointerDown={e => {
+        data-tooltip="양 끝을 끌어 시간 조정 · 가운데를 끌어 구간 이동" onPointerDown={e => {
         if (e.button !== 0) return;
         const value = position(e);
         const hit = (e.target as HTMLElement).dataset.part;

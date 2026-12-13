@@ -84,9 +84,9 @@ export function RecordSearch({ onClose }: { onClose: () => void }) {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault(); select(Math.max(0, Math.min(results.length - 1, selected + (event.key === 'ArrowDown' ? 1 : -1))));
         } else if (event.key === 'Enter' && results[selected]) { event.preventDefault(); open(results[selected]); }
-      }} /><button className="icon-button" aria-label="검색 닫기" onClick={onClose}><X size={17}/></button></div>
-    <div className={styles.body}><p className={styles.caption}>{needle ? '검색 결과' : '최근 메모'}</p>
-      <ul id="record-results" role="listbox" aria-label="검색 결과">
+      }} /><button className="icon-button" aria-label="검색 닫기" data-tooltip="검색 닫기" onClick={onClose}><X size={17}/></button></div>
+    <div className={styles.body}>
+      <ul id="record-results" role="listbox" aria-label={needle ? '검색 결과' : '최근 메모'}>
         {results.map((entry, i) => <li key={entry.href} role="option" id={'result-' + i} aria-selected={selected === i}
           onMouseDown={event => event.preventDefault()} onClick={() => open(entry)}>
           {entry.note ? <FileText size={17}/> : <CalendarDays size={17}/>}

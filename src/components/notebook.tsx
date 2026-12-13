@@ -80,9 +80,9 @@ function NoteDocument({ note }: { note: NotebookPage }) {
       <ArrowLeft size={16} />{note.trashed ? '휴지통' : '메모 목록'}</a>
       <div className={styles.actions}>{note.trashed ? <button className="secondary-button" onClick={() => toggle('trashed')}>
         <RotateCcw size={15} />복원</button> : <>
-        <button className="icon-button" aria-label={note.pinned ? '고정 해제' : '메모 고정'} title={note.pinned ? '고정 해제' : '메모 고정'}
+        <button className="icon-button" aria-label={note.pinned ? '고정 해제' : '메모 고정'} data-tooltip={note.pinned ? '고정 해제' : '메모 고정'}
           aria-pressed={note.pinned} disabled={updating} onClick={() => toggle('pinned')}>{note.pinned ? <PinOff size={17} /> : <Pin size={17} />}</button>
-        <button className="icon-button" aria-label="휴지통으로 이동" title="휴지통으로 이동" disabled={updating || failed} onClick={() => toggle('trashed')}><Trash2 size={17} /></button>
+        <button className="icon-button" aria-label="휴지통으로 이동" data-tooltip="휴지통으로 이동" disabled={updating || failed} onClick={() => toggle('trashed')}><Trash2 size={17} /></button>
       </>}</div>
     </div>
     <article className={styles.sheet}>
@@ -124,9 +124,9 @@ function OpenNote({ id }: { id: string }) {
 export function Notebook({ id, planner, onSearch }: { id?: string; planner: string; onSearch: () => void }) {
   return <>
     <nav className={board.toolbar} aria-label="메모장 탐색">
-      <button type="button" aria-label="플래너로 돌아가기" title="플래너로 돌아가기" onClick={() => { location.hash = planner; }}>
+      <button type="button" aria-label="플래너로 돌아가기" data-tooltip="플래너로 돌아가기" onClick={() => { location.hash = planner; }}>
         <ArrowLeft className="planner-icon" /></button>
-      <button type="button" className={styles.search} aria-label="전체 기록 검색" title="전체 기록 검색 (Ctrl/⌘+K)" onClick={onSearch}>
+      <button type="button" className={styles.search} aria-label="전체 기록 검색" data-tooltip="전체 기록 검색 (Ctrl/⌘+K)" onClick={onSearch}>
         <Search className="planner-icon" /></button>
     </nav>
     {id && id !== 'trash' ? <OpenNote id={id} key={id} /> : <NoteIndex trash={id === 'trash'} />}

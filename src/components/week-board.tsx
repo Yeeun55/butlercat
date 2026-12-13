@@ -638,17 +638,17 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
                       <InsertButton date={date} section={section} empty={empty} disabled={!ready || readOnly}
                         onInsert={() => add(date, section)}
                         selected={focus?.date === date && focus.section === section && focus.blockId === null} />
-                      {showCalendar && !day && <div className={styles.calendarResizer} aria-hidden="true" title="끌어서 캘린더 높이 조절"
+                      {showCalendar && !day && <div className={styles.calendarResizer} aria-hidden="true" data-tooltip="끌어서 캘린더 높이 조절"
                         onPointerDown={event => startCalendarResize(event, fitKey)} />}
                     </div>
-                    {!readOnly && !day && !showCalendar && <div className={styles.sectionResizer} aria-hidden="true" title="끌어서 높이 조절"
+                    {!readOnly && !day && !showCalendar && <div className={styles.sectionResizer} aria-hidden="true" data-tooltip="끌어서 높이 조절"
                       onPointerDown={event => resizeSection(event, limitKey)} />}
                   </Fragment>;
                 })}
-                {day && <div className={styles.dayDivider} aria-hidden="true" title="끌어서 너비 조절 · 두 번 클릭: 되돌리기"
+                {day && <div className={styles.dayDivider} aria-hidden="true" data-tooltip="끌어서 너비 조절 · 두 번 클릭: 되돌리기"
                   onPointerDown={resizeDay} onDoubleClick={() => saveDayWidth(0)} />}
                 {day ? <div className={styles.dayNote} data-day-essay=""><DayNote key={date} date={date} note={records.get(date)?.note}
-                  readOnly={readOnly} /></div> : <div className={styles.resizer} title="요일 너비 조절" onPointerDown={e => columns.start(e, index)}
+                  readOnly={readOnly} /></div> : <div className={styles.resizer} data-tooltip="요일 너비 조절" onPointerDown={e => columns.start(e, index)}
                   onPointerMove={columns.move} onPointerUp={columns.end} onPointerCancel={columns.cancel}
                   onLostPointerCapture={columns.cancel} />}
               </section>

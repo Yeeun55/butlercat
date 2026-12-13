@@ -66,6 +66,7 @@
   --block-symbol-size: 10px;
   --checkbox-size: 14px;
   --editor-padding-y: 3px;
+  --row-height: calc(1.5em + 2 * var(--editor-padding-y));
   --section-gap: 4px;
   min-width: 0;
   animation: change-week var(--time-slow) var(--ease);
@@ -102,6 +103,7 @@
 }
 
 .clip {
+  container-type: inline-size;
   position: relative;
   min-height: 0;
   overflow: clip;
@@ -120,7 +122,7 @@
   flex: 1;
   min-width: 0;
   padding: var(--editor-padding-y) var(--block-inset);
-  min-height: calc(1.5em + 6px);
+  min-height: var(--row-height);
   border-radius: 6px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -157,7 +159,7 @@
 }
 
 .slot[data-bottom] {
-  --open-height: calc(1.5em + 6px);
+  --open-height: var(--row-height);
   --slot-duration: var(--time-fast);
 }
 
@@ -246,6 +248,15 @@
 
 .slot[data-empty] {
   height: var(--open-height);
+}
+
+/* 빈 칸도 한 줄짜리 블록 앞뒤의 삽입 버튼과 같은 간격을 둔다. */
+.week:not([data-day]) .group:not([data-calendar]) {
+  display: flow-root;
+}
+
+.week:not([data-day]) .group:not([data-calendar]) > .slot[data-empty] {
+  margin-block: var(--block-gap);
 }
 
 .slot[data-empty]:not(:hover):not([data-selected]) .addFace {
@@ -346,7 +357,7 @@
   width: 1px; background: var(--selection-border);
 }
 .timeChip {
-  display: inline-block; min-width: var(--time-chip-width, 0px); padding: 0 2px; margin-right: 5px;
+  display: inline-block; max-width: 100%; min-width: min(100%, var(--time-chip-width, 0px)); overflow: hidden; text-overflow: ellipsis; padding: 0 2px; margin-right: 5px;
   background: var(--hover); color: var(--muted); border-radius: 3px; font-size: 10px;
   letter-spacing: -0.02em; line-height: 1.6; text-align: center;
   font-variant-numeric: tabular-nums; vertical-align: 1px; white-space: nowrap;
@@ -396,7 +407,7 @@
 .week[data-day] .group[data-section='memo'] { grid-area: memo; }
 .dayNote { grid-area: note; min-width: 0; }
 .week[data-day] .group:is([data-section='checklist'],[data-section='memo']) {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--block-gap) 32px; align-items: start;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--block-gap) 32px; align-items: start;
 }
 .week[data-day] .group:is([data-section='checklist'],[data-section='memo']) :is(.slot:not([data-bottom]),.dropLine) { display: none; }
 .week[data-day] .slot[data-bottom] { grid-column: 1 / -1; }
@@ -427,9 +438,44 @@
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
 }
 
-.blockMenu { display: none; width: 22px; height: 22px; align-self: flex-start; place-items: center; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; cursor: pointer; }
-.block:focus-within .blockMenu { display: grid; }
-.blockMenu:hover { color: var(--text); background: var(--hover); }
+.blockMenu {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 3px 2px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--icon-ink);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--time-fast) var(--ease), background-color var(--time-fast) var(--ease);
+}
+.block:is(:hover, :focus-within) .blockMenu, .blockMenu[aria-expanded='true'] { opacity: 1; }
+.blockMenu:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--text); background: rgb(55 53 47 / .08); }
+.blockMenu svg { display: block; }
+@container (max-width: 190px) {
+  .block[data-many-tags] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .block[data-many-tags] .eventIcon { grid-area: 1 / 1; }
+  .block[data-many-tags] .editor { grid-area: 1 / 2; }
+  .block[data-many-tags] .blockMenu { grid-area: 1 / 3 / span 2; }
+  .block[data-many-tags] .blockTags {
+    grid-area: 2 / 2;
+    justify-content: flex-start;
+    max-width: none;
+    min-height: 0;
+    margin: 0;
+    padding: 1px var(--block-inset) 5px;
+  }
+  .block[data-type='checklist'] .blockTags { padding-left: calc(var(--block-inset) + var(--checkbox-size) + 6px); }
+}
 .slot:focus-within { height: var(--open-height); }
 .slot:focus-within .addFace { opacity: 1; }
 .add:focus-visible .addFace, [data-found] { outline: 2px solid var(--selection-border); outline-offset: -2px; }
@@ -445,8 +491,11 @@
   .week[data-day] .group[data-calendar] > [aria-label='시간표'] { max-height: 32dvh; }
   .dayNote { margin-top: 12px; }
 }
+@media (max-width: 540px) {
+  .toolbar { flex-wrap: wrap; }
+}
 @media (pointer: coarse) {
-  .toolbar > button { position: relative; }
-  .toolbar > button::after { content: ''; position: absolute; inset: -6px -2px; }
+  .toolbar { --button-size: 34px; gap: 2px; padding-inline: 8px; }
+  .blockMenu { opacity: .7; }
   .editor[data-mode=edit] { font-size: max(16px, 1em); }
 }

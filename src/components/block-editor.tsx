@@ -170,7 +170,7 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
   return (
     <>
     <div className={styles.block} data-type={block.type} data-mode-style={mode}
-      data-picked={picked || undefined} data-invalid={Boolean(issue) || undefined}
+      data-many-tags={tags.length >= 3 || undefined} data-picked={picked || undefined} data-invalid={Boolean(issue) || undefined}
       style={block.type === 'event' ? { ...(tags[0] ? tagStyle(tags[0].color) : {}), backgroundColor: eventColor(block.color) } : undefined}
       onMouseDownCapture={e => { if (!readOnly && e.button === 2) e.preventDefault(); }}
       onContextMenu={e => {
@@ -181,7 +181,7 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
       {Icon && <Icon className={`planner-icon ${styles.eventIcon}`} aria-hidden="true" />}
       {block.type === 'checklist' && (
         <button type="button" role="checkbox" className={styles.check} aria-checked={Boolean(block.checked)}
-          disabled={readOnly} aria-label="완료 전환" title="완료 전환"
+          disabled={readOnly} aria-label="완료 전환" data-tooltip="완료 전환"
           onMouseDown={event => event.preventDefault()} onClick={() => onToggle(block)}>
           {block.checked && <Check size={10} strokeWidth={3} aria-hidden="true" />}
         </button>
@@ -212,23 +212,23 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
           onFocus(editBlock(block, offset ?? 'end'));
         }}
       />
-      {!readOnly && <button type="button" className={styles.blockMenu} aria-label={SECTION_LABELS[block.type] + ' 설정'} title="블록 설정"
-        onMouseDown={event => event.preventDefault()} onClick={event => {
-          if (!validate()) return;
-          const box = event.currentTarget.getBoundingClientRect();
-          onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, box.left, box.bottom + 4);
-        }}><Ellipsis size={14} /></button>}
       {tags.length > 0 && (
-        <div className={tagStyles.dots}>
+        <div className={`${tagStyles.dots} ${styles.blockTags}`}>
           {tags.map(tag => (
             <button type="button" key={tag.id} className={tagStyles.dot} style={tagStyle(tag.color)}
-              title={tag.name} aria-label={tag.name + ' 태그 떼기'} tabIndex={-1}
+              data-tooltip={tag.name} aria-label={tag.name + ' 태그 떼기'} tabIndex={-1}
               disabled={readOnly} onMouseDown={event => event.preventDefault()} onClick={() => onDetach(tag.id)}>
               <X size={10} strokeWidth={3} aria-hidden="true" />
             </button>
           ))}
         </div>
       )}
+      {!readOnly && <button type="button" className={styles.blockMenu} aria-label={SECTION_LABELS[block.type] + ' 설정'} aria-haspopup="dialog" aria-expanded={settingsOpen} data-tooltip="블록 설정"
+        onMouseDown={event => event.preventDefault()} onClick={event => {
+          if (!validate()) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, box.left, box.bottom + 4);
+        }}><Ellipsis size={14} /></button>}
     </div>
     {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue} <button type="button" data-cancel-block="" onMouseDown={e => e.preventDefault()} onClick={() => finish('cancel')}>편집 취소</button></div>}
     </>

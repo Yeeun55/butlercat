@@ -77,17 +77,17 @@ export function BlockSettings({ target, tags, onClose, onDelete, onApply }: Prop
     <SettingsDialog label={SECTION_LABELS[block.type] + ' 설정'} x={target.x} y={target.y} onClose={onClose}>
       {block.type === 'event' && <>
         <fieldset><legend>아이콘</legend><div className={styles.options}>
-          <button type="button" className={styles.tool} title="아이콘 없음" aria-label="아이콘 없음"
+          <button type="button" className={styles.tool} data-tooltip="아이콘 없음" aria-label="아이콘 없음"
             aria-pressed={!block.icon} onClick={() => apply({ ...block, icon: undefined })}><Ban className="planner-icon" /></button>
           {EVENT_ICONS.map(({ id, name: label, Icon }) => <button type="button" key={id} className={styles.tool}
-            aria-label={label + ' 아이콘'} title={label} aria-pressed={block.icon === id}
+            aria-label={label + ' 아이콘'} data-tooltip={label} aria-pressed={block.icon === id}
             onClick={() => apply({ ...block, icon: id })}><Icon className="planner-icon" /></button>)}
         </div></fieldset>
         <fieldset><legend>배경색</legend><div className={styles.options}>
-          <button type="button" className={styles.tool} aria-label="자동 배경색" title="자동 배경색" aria-pressed={!block.color}
+          <button type="button" className={styles.tool} aria-label="자동 배경색" data-tooltip="자동 배경색" aria-pressed={!block.color}
             onClick={() => apply({ ...block, color: undefined })}><Ban className="planner-icon" /></button>
           {EVENT_COLORS.map(({name: label,value}) => <button key={value} type="button" className={styles.tool}
-            title={label} aria-label={label + ' 배경색'} aria-pressed={eventColor(block.color) === value}
+            data-tooltip={label} aria-label={label + ' 배경색'} aria-pressed={eventColor(block.color) === value}
             onClick={() => apply({ ...block, color: value })}><span className={styles.swatch} style={{background: value}} /></button>)}
         </div></fieldset>
       </>}
@@ -113,7 +113,7 @@ export function BlockSettings({ target, tags, onClose, onDelete, onApply }: Prop
             if (e.nativeEvent.isComposing) return;
             if (e.key === 'Enter' && name) { e.preventDefault(); addName(); }
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setQuery(''); setError(''); setAdding(false); }
-          }} /> : <button className={tagStyles.chip} aria-label="태그 추가" title="태그 추가" onClick={() => setAdding(true)}>
+          }} /> : <button className={tagStyles.chip} aria-label="태그 추가" data-tooltip="태그 추가" onClick={() => setAdding(true)}>
             <Plus className="planner-icon" /></button>}</div>
       </fieldset>
       {error && <div key={attempt} role="alert" className={styles.error}>{error}</div>}

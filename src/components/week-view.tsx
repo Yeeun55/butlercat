@@ -71,17 +71,17 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
       <WeekBoard key={weekKey} monday={monday} day={day} jumpTo={route.target} essayDate={essayDate}
         onEssay={date => setEssayDate(old => old === date ? null : date)} onDay={openDay} habits={habits} catalog={catalog} columns={columns}
         calendar={view === 1} readOnly={readOnly} selected={selected} setSelected={setSelected} navigation={<>
-        <button type="button" aria-label={prev} title={prev} onClick={() => move(-1)}><ChevronLeft className="planner-icon" /></button>
-        <button type="button" aria-label="오늘" title="오늘" onClick={() => { location.hash = plannerHref(route.view, today); }}>
+        <button type="button" aria-label={prev} data-tooltip={prev} onClick={() => move(-1)}><ChevronLeft className="planner-icon" /></button>
+        <button type="button" aria-label="오늘" data-tooltip="오늘" onClick={() => { location.hash = plannerHref(route.view, today); }}>
           <CalendarCheck className="planner-icon" /></button>
-        <button type="button" aria-label={next} title={next} onClick={() => move(1)}><ChevronRight className="planner-icon" /></button>
-        {day && <button type="button" aria-label="주 보기" title="주 보기" onClick={() => openDay(null)}><CalendarRange className="planner-icon" /></button>}
+        <button type="button" aria-label={next} data-tooltip={next} onClick={() => move(1)}><ChevronRight className="planner-icon" /></button>
+        {day && <button type="button" aria-label="주 보기" data-tooltip="주 보기" onClick={() => openDay(null)}><CalendarRange className="planner-icon" /></button>}
       </>} actions={<>
-        {!day && columns.widths && <button className={styles.resetButton} title="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
+        {!day && columns.widths && <button className={styles.resetButton} data-tooltip="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
           onClick={columns.reset}><RotateCcw className="planner-icon" /></button>}
-        <button className={styles.modeButton} aria-pressed={readOnly} aria-label="읽기 모드" title={(readOnly ? '수정 모드' : '조회 모드') + '로 전환 (Alt+R)'}
+        <button className={styles.modeButton} aria-pressed={readOnly} aria-label="읽기 모드" data-tooltip={(readOnly ? '수정 모드' : '조회 모드') + '로 전환 (Alt+R)'}
           onClick={() => setReadOnly(!readOnly)}><ModeIcon className="planner-icon" /></button>
-        <button className={styles.settingsButton} title="설정" aria-label="설정"
+        <button className={styles.settingsButton} data-tooltip="설정" aria-label="설정"
           onClick={e => setAnchor(e.currentTarget.getBoundingClientRect())}><Settings className="planner-icon" /></button>
       </>} />
       {essayDate && !day && <EssayPanel date={essayDate} readOnly={readOnly} onDate={setEssayDate} onClose={closeEssay} />}

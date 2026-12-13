@@ -23,7 +23,7 @@ export function InsertButton({ date, section, empty, before, selected, disabled,
       data-empty={empty ? '' : undefined} data-selected={selected ? '' : undefined}>
       <button type="button" className={styles.add} tabIndex={before || disabled ? -1 : 0} disabled={disabled}
         data-add-date={before ? undefined : date} data-before={before} data-add-section={before ? undefined : section}
-        aria-label={before ? `이 위치에 ${label}` : `${date} ${label}`} title={label}
+        aria-label={before ? `이 위치에 ${label}` : `${date} ${label}`} data-tooltip={label}
         onMouseDown={event => event.preventDefault()}
         onClick={() => {
           const editor = document.activeElement;

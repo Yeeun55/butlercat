@@ -5,17 +5,17 @@
 .note :global(.cm-scroller) { font: inherit; line-height: 1.6; overflow: visible; }
 .note :global(.cm-content) { min-width: 0; min-height: var(--note-min-height, 1.6em); padding: 6px; caret-color: var(--text); }
 .note :global(.cm-line) { padding: 0; }
-.note :global(.cm-placeholder) { color: #696863; }
+.note :global(.cm-placeholder) { color: var(--secondary-text); }
 .note .heading { font-weight: 600; line-height: 1.45; }
 .heading[aria-level='1'] { font-size: 1.45em; }
 .heading[aria-level='2'] { font-size: 1.25em; }
 .heading[aria-level='3'] { font-size: 1.1em; }
-.note .quote { border-left: 3px solid var(--strong-line); padding-left: 10px; color: #696863; }
+.note .quote { border-left: 3px solid var(--strong-line); padding-left: 10px; color: var(--secondary-text); }
 .note code, .note .codeBlock { font-family: ui-monospace, monospace; background: var(--hover); }
 .note code { border-radius: 3px; padding-inline: 2px; }
 .note .codeBlock { padding-inline: 6px; }
 .note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.syntax, .bullet, .done { color: #696863; }
+.syntax, .bullet, .done { color: var(--secondary-text); }
 .done { text-decoration: line-through; }
 .taskBox { width: 1em; height: 1em; margin: 0; vertical-align: -.12em; accent-color: var(--text); cursor: pointer; }
 .taskBox:disabled { cursor: default; }

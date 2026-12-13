@@ -2,11 +2,13 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { noteHref, plannerHref, useWorkspaceRoute } from '../utils/routes';
 import { useFont } from '../hooks/use-font';
 import { useFontSize } from '../hooks/use-font-size';
+import { useTooltips } from '../hooks/use-tooltips';
 import { WeekView } from './week-view';
 import { Notebook } from './notebook';
 import { RecordSearch } from './record-search';
 
 export function Workspace() {
+  useTooltips();
   const route = useWorkspaceRoute();
   const [search, setSearch] = useState(false);
   const [lastPlanner, setLastPlanner] = useState('#planner');

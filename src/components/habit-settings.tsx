@@ -20,16 +20,16 @@ function HabitRow({ habit }: { habit: Habit }) {
       <button className={styles.danger} onClick={() => deleteHabit(habit.id)}>삭제</button></div>
   </div>;
   return <div className={styles.habitRow}>
-    <button className={styles.habitEmoji} aria-label="습관 이모지" title="습관 이모지" style={tagStyle(habit.color)}
+    <button className={styles.habitEmoji} aria-label="습관 이모지" data-tooltip="습관 이모지" style={tagStyle(habit.color)}
       onClick={e => setAnchor(e.currentTarget.getBoundingClientRect())}>{habit.emoji}</button>
     <input aria-label="습관 이름" placeholder="습관 이름" value={name ?? habit.name}
       onChange={e => setName(e.target.value)} onBlur={saveName} onKeyDown={e => {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur();
       }} />
     <div className={styles.habitColors}>{TAG_COLORS.map(color => <button key={color} type="button"
-      title={color} aria-label={color} aria-pressed={habit.color === color} style={tagStyle(color)}
+      data-tooltip={color} aria-label={color} aria-pressed={habit.color === color} style={tagStyle(color)}
       onClick={() => writeHabit({ ...habit, color }, 'color')} />)}</div>
-    <button className={styles.tool} aria-label="습관 삭제" title="습관 삭제" onClick={() => setConfirming(true)}>
+    <button className={styles.tool} aria-label="습관 삭제" data-tooltip="습관 삭제" onClick={() => setConfirming(true)}>
       <Trash2 className="planner-icon" /></button>
     {anchor && <EmojiPicker label="습관 이모지" x={anchor.left} y={anchor.bottom + 4} current={habit.emoji}
       onPick={emoji => writeHabit({ ...habit, emoji }, 'emoji')} onClose={() => setAnchor(null)} />}

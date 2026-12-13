@@ -2,21 +2,22 @@
 .library, .document { width: min(100%, 760px); margin: 0 auto; padding: 24px 16px 40px; }
 .libraryHead, .actions, .docBar, .sheet footer { display: flex; align-items: center; gap: 6px; }
 .libraryHead, .docBar, .sheet footer { justify-content: space-between; }
+.libraryHead, .docBar, .actions { flex-wrap: wrap; }
 .libraryHead h1 { margin: 0; font-size: 20px; font-weight: 600; }
 .create { display: inline-grid; }
-.empty { margin-top: 24px; color: #696863; }
+.empty { margin-top: 24px; color: var(--secondary-text); }
 .group { margin-top: 22px; }
-.group h2 { margin: 0 0 5px; color: #696863; font-size: 12px; font-weight: 500; }
+.group h2 { margin: 0 0 5px; color: var(--secondary-text); font-size: 12px; font-weight: 500; }
 .group h2 span { margin-left: 6px; }
-.row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 10px; padding: 9px 4px; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 3px 10px; padding: 10px 8px; border-radius: 5px; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; }
 .row:hover { background: var(--soft-hover); }
 .row h3, .row p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row h3 { font-size: 1em; font-weight: 600; }
-.row p { grid-column: 1; color: #696863; }
-.row time { grid-area: 1 / 2; align-self: center; font-size: 11px; color: #696863; }
+.row p { grid-column: 1; color: var(--secondary-text); }
+.row time { grid-area: 1 / 2; align-self: center; font-size: 11px; color: var(--secondary-text); }
 .document { padding-top: 12px; }
 .docBar { margin-bottom: 14px; }
 .title { width: 100%; margin: 0 0 14px; padding: 4px 0; border: 0; color: var(--text); background: transparent; font: inherit; font-size: 21px; font-weight: 600; }
 .title::placeholder { color: var(--muted); }
 .sheet { --note-min-height: 40vh; }
-.sheet footer { padding-top: 7px; font-size: 11px; color: #696863; }
+.sheet footer { padding-top: 7px; font-size: 11px; color: var(--secondary-text); }

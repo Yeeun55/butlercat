@@ -29,7 +29,7 @@ export function AppSettings(p: Props) {
   return <SettingsDialog label="앱 설정" x={p.anchor.right} y={p.anchor.bottom + 4} alignRight onClose={p.onClose}>
     <div className={styles.choices}>
       <button type="button" onClick={() => { p.onClose(); location.hash = noteHref(); }}>메모장</button>
-      <button type="button" onClick={p.onSearch} title="전체 기록 검색 (Ctrl/⌘+K)">전체 기록 검색</button>
+      <button type="button" onClick={p.onSearch} data-tooltip="전체 기록 검색 (Ctrl/⌘+K)">전체 기록 검색</button>
     </div>
     <fieldset><legend>날짜로 이동</legend><input type="date" aria-label="날짜로 이동" value={p.route.date} onChange={e => {
       if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {

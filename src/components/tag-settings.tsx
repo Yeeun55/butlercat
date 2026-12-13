@@ -19,17 +19,17 @@ export function TagSettings({ tag, x, y, onUpdate, onDelete, onClose }: Props) {
   const [confirming, setConfirming] = useState(false);
   return <SettingsDialog label="태그 설정" x={x} y={y} onClose={onClose}>
     <div className={styles.tagHeading}><strong>#{tag.name}</strong><button className={styles.tool} aria-label="태그 삭제"
-      title="태그 삭제" onClick={() => setConfirming(true)}><Trash2 className="planner-icon" /></button></div>
+      data-tooltip="태그 삭제" onClick={() => setConfirming(true)}><Trash2 className="planner-icon" /></button></div>
     {confirming ? <div className={styles.confirm}>모든 블록에서 이 태그를 지울까요?
       <div><button onClick={() => setConfirming(false)}>취소</button><button className={styles.danger} onClick={onDelete}>삭제</button></div>
     </div> : <>
       <fieldset><legend>아이콘</legend><div className={styles.options}>
-        <button className={styles.tool} title="아이콘 없음" aria-pressed={!tag.icon} onClick={() => onUpdate({ ...tag, icon: undefined })}><Ban className="planner-icon" /></button>
-        {TAG_ICONS.map(({ Icon, id, name }) => <button key={id} className={styles.tool} title={name} aria-pressed={tag.icon === id}
+        <button className={styles.tool} aria-label="아이콘 없음" data-tooltip="아이콘 없음" aria-pressed={!tag.icon} onClick={() => onUpdate({ ...tag, icon: undefined })}><Ban className="planner-icon" /></button>
+        {TAG_ICONS.map(({ Icon, id, name }) => <button key={id} className={styles.tool} aria-label={name} data-tooltip={name} aria-pressed={tag.icon === id}
           onClick={() => onUpdate({ ...tag, icon: id })}><Icon className="planner-icon" /></button>)}
       </div></fieldset>
       <fieldset><legend>색상</legend><div className={styles.options}>{TAG_COLORS.map(color => <button key={color}
-        className={styles.tool} style={tagStyle(color)} title={color} aria-pressed={tag.color === color}
+        className={styles.tool} style={tagStyle(color)} aria-label={color} data-tooltip={color} aria-pressed={tag.color === color}
         onClick={() => onUpdate({ ...tag, color })}><span className={styles.swatch} style={{ background: 'var(--tag-dot)' }} /></button>)}</div></fieldset>
     </>}
   </SettingsDialog>;

@@ -10,7 +10,7 @@
 
 .hours {
   position: relative;
-  color: var(--strong-line);
+  color: var(--icon-ink);
   font-size: 9px;
   font-variant-numeric: tabular-nums;
 }
