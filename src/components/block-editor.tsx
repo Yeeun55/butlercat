@@ -1,20 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
-import { Check, Ellipsis, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronRight, Ellipsis, X } from './icons';
+import { MEMO_PRESETS, type MemoPreset } from '../utils/memo-presets';
 import { displayText, SECTION_LABELS, timelineProblem } from '../utils/block-content';
 import type { Block, Tag } from '../db/database';
 import { clickedOffset, editBlock, editorText, flattenKeepingCaret, isCompositionKey, leavesEditor, readEditorText, selectBlock, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
-import { eventColor, EVENT_ICONS } from '../utils/event-options';
+import { eventColor, iconOption } from '../utils/event-options';
 import { extractTags, tagStyle } from '../utils/tags';
 import { TagSuggest } from './tag-suggest';
 import tagStyles from './tags.module.css';
 import styles from './week-view.module.css';
 
 const TAG_TRIGGER = /(^|\s)#([\p{L}\p{M}\p{N}_-]*)$/u;
+const MEMO_TRIGGER = /\[([\p{L}\p{M}\p{N}_-]*)$/u;
 const SUGGEST_GAP = 4;
 const SUGGEST_KEYS = ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'];
 
 interface Suggestion {
-  tags: Tag[];
+  options: (Tag | MemoPreset)[];
   query: string;
   index: number;
   x: number;
@@ -36,10 +39,13 @@ interface Props {
   focus: BlockFocus | null;
   onFocus: (focus: BlockFocus) => void;
   onToggle: (block: Block) => void;
+  onDepth: (block: Block, indent: boolean) => void;
+  onCollapse?: () => void;
   onFinish: (block: Block, text: string, action: Finish) => void;
 }
 
-export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, catalog, onDetach, settingsOpen, onSettings, picked, onPick }: Props) {
+export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, catalog, onDetach,
+  settingsOpen, onSettings, picked, onPick, onDepth, onCollapse }: Props) {
   const editor = useRef<HTMLDivElement>(null);
   const finished = useRef(false);
   const touch = useRef(false);
@@ -48,51 +54,60 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
   const [issue, setIssue] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [suggest, setSuggest] = useState<Suggestion | null>(null);
-  const Icon = block.type === 'event' ? EVENT_ICONS.find(item => item.id === block.icon)?.Icon : undefined;
+  const [chips, setChips] = useState<{ element: HTMLSpanElement; preset: MemoPreset }[]>([]);
+  const Icon = block.type === 'event' ? iconOption(block.icon)?.Icon : undefined;
 
-  function tagQuery() {
+  function suggestionQuery() {
     const selection = window.getSelection();
     const node = selection?.focusNode;
     if (!selection?.isCollapsed || !(node instanceof Text) || !editor.current?.contains(node)) return null;
     const offset = selection.focusOffset;
-    const match = TAG_TRIGGER.exec(node.data.slice(0, offset));
-    if (!match) return null;
+    const prefix = node.data.slice(0, offset);
+    const memo = block.type === 'memo' && MEMO_TRIGGER.exec(prefix);
+    const query = memo ? memo[1] : TAG_TRIGGER.exec(prefix)?.[2];
+    if (query === undefined) return null;
     const range = document.createRange();
-    range.setStart(node, offset - match[2].length - 1);
+    range.setStart(node, offset - query.length - 1);
     range.setEnd(node, offset);
-    return { query: match[2], range };
+    return { query, range, memo, node, offset };
   }
 
   function refreshSuggest() {
     const node = editor.current;
-    if (!node || readOnly || !catalog.length) return setSuggest(null);
-    const trigger = tagQuery();
+    if (!node || readOnly) return setSuggest(null);
+    const trigger = suggestionQuery();
     if (!trigger) return setSuggest(null);
     const query = trigger.query.normalize('NFC').toLowerCase();
-    const matches = catalog.map(tag => ({ tag, name: tag.name.normalize('NFC').toLowerCase() }))
+    const source = trigger.memo ? MEMO_PRESETS : catalog;
+    const matches = source.map(item => ({ item, name: item.name.normalize('NFC').toLowerCase() }))
       .filter(item => item.name.includes(query))
       .sort((a, b) => Number(b.name.startsWith(query)) - Number(a.name.startsWith(query)));
-    if (!matches.length || (matches.length === 1 && matches[0].name === query)) return setSuggest(null);
+    if (!matches.length || (!trigger.memo && matches.length === 1 && matches[0].name === query)) return setSuggest(null);
 
     trigger.range.collapse(false);
     const caret = trigger.range.getBoundingClientRect();
     const rect = caret.height ? caret : node.getBoundingClientRect();
-    const options = matches.map(item => item.tag);
+    const options = matches.map(match => match.item);
     setSuggest(previous => ({
-      tags: options, query, x: rect.left, y: rect.bottom + SUGGEST_GAP,
+      options, query, x: rect.left, y: rect.bottom + SUGGEST_GAP,
       index: previous?.query === query ? Math.min(previous.index, options.length - 1) : 0,
     }));
   }
 
-  function acceptSuggest(tag: Tag) {
-    const trigger = tagQuery();
+  function acceptSuggest(item: Tag | MemoPreset) {
+    const trigger = suggestionQuery();
     const selection = window.getSelection();
     if (!trigger || !selection || readOnly) return setSuggest(null);
-    const { range } = trigger;
+    const { range, node, offset, memo } = trigger;
+    if (memo) {
+      // 토큰 중간에서 확정해도 뒤쪽 글자와 닫는 괄호가 중복되지 않게 한다.
+      const suffix = /^[\p{L}\p{M}\p{N}_-]*\]?/u.exec(node.data.slice(offset))![0];
+      range.setEnd(node, offset + suffix.length);
+    }
     selection.removeAllRanges();
     selection.addRange(range);
-    const replacement = '#' + tag.name + ' ';
-    // 브라우저의 실행 취소 기록에 태그 교체를 남긴다.
+    const replacement = memo ? '[' + item.name + ']' : '#' + item.name + ' ';
+    // 브라우저의 실행 취소 기록에 자동완성 교체를 남긴다.
     if (!document.execCommand?.('insertText', false, replacement)) {
       range.deleteContents();
       const node = document.createTextNode(replacement);
@@ -149,6 +164,7 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
     if (mode === 'edit') {
       finished.current = false;
       flattenKeepingCaret(node);
+      if (chips.length) setChips([]);
       return;
     }
     if (block.type === 'timeline' && block.start && block.end) {
@@ -162,6 +178,33 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
       return;
     }
     const display = editorText(text);
+    if (block.type === 'memo' && display.includes('[')) {
+      const parts = document.createDocumentFragment();
+      const next: typeof chips = [];
+      let cursor = 0;
+      for (const match of display.matchAll(/\[([^\[\]\n]+)\]/g)) {
+        const preset = MEMO_PRESETS.find(item => item.name === match[1]);
+        if (!preset) continue;
+        const element = document.createElement('span');
+        element.className = styles.memoChip;
+        element.dataset.tooltip = preset.name;
+        element.setAttribute('aria-label', preset.name);
+        element.setAttribute('role', 'img');
+        // 편집 전환 시 textContent와 커서 위치가 원문과 일치해야 한다.
+        const token = document.createElement('span');
+        token.hidden = true;
+        token.textContent = match[0];
+        element.append(token);
+        parts.append(display.slice(cursor, match.index), element);
+        next.push({ element, preset });
+        cursor = match.index + match[0].length;
+      }
+      parts.append(display.slice(cursor));
+      node.replaceChildren(parts);
+      setChips(next);
+      return;
+    }
+    if (chips.length) setChips([]);
     if (node.textContent !== display || node.childNodes.length > 1 || node.firstElementChild) node.textContent = display;
   }, [text, mode, exiting, block.type, block.start, block.end, block.text]);
 
@@ -208,10 +251,10 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
       event.preventDefault();
       event.stopPropagation();
       if (event.key === 'Escape') setSuggest(null);
-      else if (event.key === 'Enter' || event.key === 'Tab') acceptSuggest(suggest.tags[suggest.index]);
+      else if (event.key === 'Enter' || event.key === 'Tab') acceptSuggest(suggest.options[suggest.index]);
       else {
         const step = event.key === 'ArrowUp' ? -1 : 1;
-        const count = suggest.tags.length;
+        const count = suggest.options.length;
         setSuggest({ ...suggest, index: (suggest.index + step + count) % count });
       }
       return;
@@ -221,6 +264,13 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
       return;
     }
     if (readOnly) return;
+    if (mode === 'edit' && block.type === 'checklist' && event.key === 'Tab' && !isCompositionKey(event.nativeEvent)
+      && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      onDepth(block, !event.shiftKey);
+      return;
+    }
     if (mode && block.type === 'checklist' && event.key === 'Enter' && event.ctrlKey
       && !event.altKey && !event.shiftKey && !event.metaKey && !isCompositionKey(event.nativeEvent)) {
       event.preventDefault();
@@ -259,6 +309,10 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
         if (validate()) onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, e.clientX, e.clientY);
       }}>
       {Icon && <Icon className={`planner-icon ${styles.eventIcon}`} aria-hidden="true" />}
+      {onCollapse && <button type="button" className={styles.collapse} aria-expanded={!block.collapsed}
+        aria-label={block.collapsed ? '하위 항목 펼치기' : '하위 항목 접기'} onClick={onCollapse}>
+        <ChevronRight className="planner-icon" />
+      </button>}
       {block.type === 'checklist' && (
         <button type="button" role="checkbox" className={styles.check} aria-checked={Boolean(block.checked)}
           disabled={readOnly} aria-label="완료 전환" data-tooltip="완료 전환"
@@ -320,7 +374,8 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
         }}><Ellipsis size={14} /></button>}
     </div>
     {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue}</div>}
-    {suggest && <TagSuggest tags={suggest.tags} index={suggest.index} x={suggest.x} y={suggest.y} onPick={acceptSuggest} />}
+    {chips.map(({ element, preset }) => createPortal(<preset.Icon className="planner-icon" aria-hidden="true" />, element))}
+    {suggest && <TagSuggest options={suggest.options} index={suggest.index} x={suggest.x} y={suggest.y} onPick={acceptSuggest} />}
     </>
   );
 }

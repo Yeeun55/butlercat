@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { ArrowLeft, Pin, PinOff, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ArrowLeft, Pin, PinOff, Plus, RotateCcw, Search, Trash2 } from './icons';
 import { db, type NotebookPage } from '../db/database';
 import { changeNote, createNote, excerpt, noteTitle } from '../db/notes';
 import { noteHref } from '../utils/routes';

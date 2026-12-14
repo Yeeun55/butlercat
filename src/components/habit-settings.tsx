@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from './icons';
 import type { Habit } from '../db/database';
 import { addHabit, deleteHabit, MAX_HABITS, writeHabit } from '../db/day-storage';
 import { TAG_COLORS, tagStyle } from '../utils/tags';

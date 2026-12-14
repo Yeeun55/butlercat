@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ArrowRight, X } from './icons';
 import { useNumberSetting } from '../hooks/use-number-setting';
 import { useDays } from '../hooks/use-days';
 import { useFollowPointer } from '../hooks/use-follow-pointer';
@@ -41,7 +41,7 @@ export function EssayPanel({ date, readOnly, onDate, onClose }: {
   return <aside ref={panel} aria-label="에세이" className={styles.panel} style={{ width: panelWidth, maxWidth }}>
     <header><button aria-label="이전 날" data-tooltip="이전 날" onClick={() => onDate(localDateKey(addDays(current, -1)))}><ChevronLeft className="planner-icon" /></button>
       <div><strong>{weekday}</strong><time dateTime={date}>{date.replaceAll('-', '.')}</time></div>
-      <button aria-label="다음 날" data-tooltip="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ChevronRight className="planner-icon" /></button>
+      <button aria-label="다음 날" data-tooltip="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ArrowRight className="planner-icon" /></button>
       <button aria-label="닫기 (Esc)" data-tooltip="닫기 (Esc)" onClick={onClose}><X className="planner-icon" /></button></header>
     <div className={styles.body}><DayNote key={date} date={date} readOnly={readOnly} note={record?.note} /></div>
     <div className={styles.resizer} data-tooltip="끌어서 너비 조절 · 두 번 클릭: 되돌리기" onDoubleClick={() => save(DEFAULT_WIDTH)}

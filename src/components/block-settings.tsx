@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Ban, Plus } from 'lucide-react';
+import { Ban, Plus } from './icons';
 import type { Block, Tag } from '../db/database';
 import { rangeProblem, SECTION_LABELS } from '../utils/block-content';
-import { eventColor, EVENT_COLORS, EVENT_ICONS } from '../utils/event-options';
+import { eventColor, EVENT_COLORS, ICON_OPTIONS, iconOption } from '../utils/event-options';
 import { MAX_TAGS, TAG_LIMIT_MESSAGE, tagStyle } from '../utils/tags';
 import { SettingsDialog } from './settings-dialog';
 import { TagLabel } from './tag-label';
@@ -29,6 +29,7 @@ interface Props {
 
 export function BlockSettings({ target, tags, onClose, onApply }: Props) {
   const [block, setBlock] = useState(target.block);
+  const selectedIcon = iconOption(block.icon);
   const [names, setNames] = useState(target.names);
   const [times, setTimes] = useState({ start: target.block.start ?? '', end: target.block.end ?? '' });
   const [timeError, setTimeError] = useState('');
@@ -77,8 +78,8 @@ export function BlockSettings({ target, tags, onClose, onApply }: Props) {
         <fieldset aria-label="아이콘"><div className={styles.options}>
           <button type="button" className={styles.tool} data-tooltip="아이콘 없음" aria-label="아이콘 없음"
             aria-pressed={!block.icon} onClick={() => apply({ ...block, icon: undefined })}><Ban className="planner-icon" /></button>
-          {EVENT_ICONS.map(({ id, name: label, Icon }) => <button type="button" key={id} className={styles.tool}
-            aria-label={label + ' 아이콘'} data-tooltip={label} aria-pressed={block.icon === id}
+          {ICON_OPTIONS.map(({ id, name: label, Icon }) => <button type="button" key={id} className={styles.tool}
+            aria-label={label + ' 아이콘'} data-tooltip={label} aria-pressed={selectedIcon?.id === id}
             onClick={() => apply({ ...block, icon: id })}><Icon className="planner-icon" /></button>)}
         </div></fieldset>
         <fieldset aria-label="배경색"><div className={styles.options}>

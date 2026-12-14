@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent } from 'react';
-import { Eraser } from 'lucide-react';
+import { Eraser } from './icons';
 import styles from './block-settings.module.css';
 
 const MINUTES_PER_HOUR = 60;

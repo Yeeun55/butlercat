@@ -273,7 +273,7 @@
 .check {
   position: absolute;
   top: calc(var(--editor-padding-y) + (1lh - var(--checkbox-size)) / 2);
-  left: var(--block-inset);
+  left: calc(var(--block-inset) + var(--fold-space, 0px));
   z-index: 1;
   display: grid;
   place-items: center;
@@ -299,8 +299,28 @@
   color: var(--background);
 }
 
+.motion[data-depth='1'] { margin-left: calc(32px - var(--block-inset)); }
+.block:has(.collapse) { --fold-space: 15px; }
+.collapse {
+  position: absolute;
+  top: var(--editor-padding-y);
+  left: 1px;
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 1.5em;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--icon-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.collapse:hover { color: var(--text); }
+.collapse svg { transition: transform var(--time-fast) var(--ease); }
+.collapse[aria-expanded='true'] svg { transform: rotate(90deg); }
 .editor[data-type='checklist'] {
-  padding-left: calc(var(--block-inset) + var(--checkbox-size) + 6px);
+  padding-left: calc(var(--block-inset) + var(--fold-space, 0px) + var(--checkbox-size) + 6px);
 }
 
 .editor[data-checked='true'] {
@@ -356,12 +376,17 @@
   content: ''; position: absolute; top: 0; bottom: 0; left: 50%;
   width: 1px; background: var(--selection-border);
 }
-.timeChip {
-  display: inline-block; max-width: 100%; min-width: min(100%, var(--time-chip-width, 0px)); overflow: hidden; text-overflow: ellipsis; padding: 0 2px; margin-right: 5px;
-  background: var(--hover); color: var(--muted); border-radius: 3px; font-size: 10px;
-  letter-spacing: -0.02em; line-height: 1.6; text-align: center;
-  font-variant-numeric: tabular-nums; vertical-align: text-bottom; white-space: nowrap;
+.timeChip, .memoChip {
+  height: 1.6em; font-size: 10px; line-height: 1.6; vertical-align: text-bottom;
+  background: var(--hover); color: var(--muted); margin-right: 5px;
 }
+.timeChip {
+  display: inline-block; max-width: 100%; min-width: min(100%, var(--time-chip-width, 0px));
+  overflow: hidden; text-overflow: ellipsis; padding: 0 2px; border-radius: 3px;
+  letter-spacing: -0.02em; text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.memoChip { display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; border-radius: 999px; }
+.memoChip svg { --icon-size: 12px; pointer-events: none; }
 .timeSeparator { display: none; }
 
 .group[data-section='timeline'] { position: relative; }
@@ -407,7 +432,8 @@
 .week[data-day] .group[data-section='memo'] { grid-area: memo; }
 .dayNote { grid-area: note; min-width: 0; }
 .week[data-day] .group:is([data-section='checklist'],[data-section='memo']) {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--block-gap) 32px; align-items: start;
+  --column-min: 240px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--column-min)), 1fr)); gap: var(--block-gap) 32px; align-items: start;
 }
 .week[data-day] .group:is([data-section='checklist'],[data-section='memo']) :is(.slot:not([data-bottom]),.dropLine) { display: none; }
 .week[data-day] .slot[data-bottom] { grid-column: 1 / -1; }
@@ -481,7 +507,7 @@
     margin: 0;
     padding: 1px var(--block-inset) 5px;
   }
-  .block[data-type='checklist'] .blockTags { padding-left: calc(var(--block-inset) + var(--checkbox-size) + 6px); }
+  .block[data-type='checklist'] .blockTags { padding-left: calc(var(--block-inset) + var(--fold-space, 0px) + var(--checkbox-size) + 6px); }
 }
 .slot:focus-within { height: var(--open-height); }
 .slot:focus-within .addFace { opacity: 1; }

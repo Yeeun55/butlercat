@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { afterWrites, BUCKET_DATE, databaseUrl, db, writeInOrder, type Block, type SectionType, type Tag } from '../db/database';
+import { afterWrites, BUCKET_DATE, databaseUrl, db, MAX_DEPTH, writeInOrder, type Block, type SectionType, type Tag } from '../db/database';
 import { writeNewTags, writeTaggedBlock } from '../db/tag-storage';
-
+import { afterGroup, isChild } from '../utils/checklist';
 import type { CopiedBlock } from '../utils/block-clipboard';
 
 const ORDER_STEP = 1;
@@ -28,7 +28,17 @@ async function restoreSnapshot(step: Snapshot) {
     const tagIds = [...new Set(step.blocks.flatMap(block => block.tags))];
     const tags = await db.tags.bulkGet(tagIds);
     const valid = new Set(tags.flatMap(tag => tag ? [tag.id] : []));
-    const blocks = step.blocks.map(block => ({ ...block, tags: block.tags.filter(id => valid.has(id)) }));
+    const current = new Map(inverse.blocks.map(block => [block.id, block]));
+    const blocks = step.blocks.map(block => {
+      const restored = { ...block, tags: block.tags.filter(id => valid.has(id)) };
+      const latest = current.get(block.id);
+      // 접기 자체는 실행 취소 대상이 아니므로 남아 있는 상위의 표시 상태를 유지한다.
+      if (latest?.type === 'checklist' && block.type === 'checklist' && !isChild(latest) && !isChild(block)) {
+        if (latest.collapsed) restored.collapsed = true;
+        else delete restored.collapsed;
+      }
+      return restored;
+    });
     const restored = new Set(blocks.map(block => block.id));
     await db.blocks.bulkDelete(step.ids.filter(id => !restored.has(id)));
     await db.blocks.bulkPut(blocks);
@@ -147,8 +157,9 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
     }).catch(writeFailed);
   }
 
-  function insert(date: string, type: SectionType, tags: string[], anchor?: InsertionPoint) {
+  function insert(date: string, type: SectionType, tags: string[], anchor?: InsertionPoint, depth?: number) {
     const draft: Block = { id: crypto.randomUUID(), date, order: 0, type, text: '', tags: [...tags] };
+    if (depth) draft.depth = depth;
     drafts.current.add(draft.id);
     setRows(current => current && insertRow(current, draft, anchor));
     return draft;
@@ -190,30 +201,63 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
       ? { ...row, block: { ...row.block, tags: row.block.tags.filter(tag => tag !== id) } } : row) ?? null);
   }
 
-  /** 버킷을 오갈 때는 놓은 칸의 종류로 바뀐다. */
-  function move(block: Block, date: string, order: number, type: SectionType = block.type) {
-    const changes: Partial<Block> = { date, order };
-    if (type !== block.type) {
-      changes.type = type;
-      // 타임라인이 아닌 칸으로 가면 화면에 보이지 않는 시간 값을 남기지 않는다.
-      if (type !== 'timeline') Object.assign(changes, { start: undefined, end: undefined });
+  function updateBlock(block: Block, changes: Partial<Block>, track = true) {
+    setRows(current => current?.map(row => row.block.id === block.id ? { ...row, block: { ...row.block, ...changes } } : row) ?? null);
+    if (drafts.current.has(block.id)) return;
+    const write = () => db.blocks.update(block.id, changes);
+    if (track) record([block.id], write);
+    else {
+      writes.current++;
+      void writeInOrder(write).catch(writeFailed);
     }
-    setRows(current => current?.map(row => row.block.id === block.id ? { ...row, block: { ...row.block, ...changes } } : row)
-      .sort((a, b) => a.block.order - b.block.order) ?? null);
-    record([block.id], () => db.blocks.update(block.id, changes));
+  }
+
+  function setCollapsed(block: Block, collapsed: boolean) {
+    updateBlock(block, { collapsed: collapsed || undefined }, false);
+  }
+
+  function setDepth(block: Block, child: boolean) {
+    updateBlock(block, { depth: child ? MAX_DEPTH : undefined, collapsed: undefined });
+  }
+
+  function move(blocks: Block[], date: string, type: SectionType, start: number, step: number, keepChild: boolean) {
+    const changes = new Map<string, Partial<Block>>();
+    blocks.forEach((block, index) => {
+      const patch: Partial<Block> = { date, order: start + step * (index + 1) };
+      const child = type === 'checklist' && (index > 0 || keepChild);
+      if (type !== block.type) {
+        patch.type = type;
+        if (type !== 'timeline') Object.assign(patch, { start: undefined, end: undefined });
+      }
+      if (type !== 'checklist' || child !== isChild(block)) {
+        patch.depth = child ? MAX_DEPTH : undefined;
+        patch.collapsed = undefined;
+      }
+      changes.set(block.id, patch);
+    });
+    setRows(current => current?.map(row => {
+      const patch = changes.get(row.block.id);
+      return patch ? { ...row, block: { ...row.block, ...patch } } : row;
+    }).sort((a, b) => a.block.order - b.block.order) ?? null);
+    const updates = Array.from(changes, ([key, changes]) => ({ key, changes }));
+    record([...changes.keys()], () => db.blocks.bulkUpdate(updates));
   }
 
   function paste(date: string, type: SectionType, items: CopiedBlock[], afterId?: string): Block[] {
     const peers = (rows ?? []).filter(row => row.motion !== 'leave' && row.block.type === type && row.block.date === date)
       .map(row => row.block).sort((a, b) => a.order - b.order);
     const index = peers.findIndex(block => block.id === afterId);
-    const previous = index < 0 ? peers.at(-1) : peers[index];
-    const next = index < 0 ? undefined : peers[index + 1];
+    let position = index < 0 ? peers.length : index + 1;
+    if (type === 'checklist' && !isChild(items[0])) position = afterGroup(peers, position);
+    const previous = peers[position - 1];
+    const next = peers[position];
     const start = previous?.order ?? (next ? next.order - ORDER_STEP : 0);
     const step = next ? (next.order - start) / (items.length + 1) : ORDER_STEP;
     const blocks = items.map((item, i) => ({
       ...item, tags: [...item.tags], id: crypto.randomUUID(), date, type, order: start + step * (i + 1),
     }));
+    if (!previous && isChild(blocks[0])) delete blocks[0].depth;
+    if (previous?.collapsed && isChild(blocks[0])) setCollapsed(previous, false);
     const additions: WeekRow[] = blocks.map(block => ({ block, motion: 'enter' }));
     setRows(current => current && [...current, ...additions].sort((a, b) => a.block.order - b.block.order));
     record(blocks.map(block => block.id), () => db.blocks.bulkPut(blocks));
@@ -221,15 +265,18 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
   }
 
   function toggleChecked(block: Block) {
-    const checked = !block.checked;
-    setRows(current => current?.map(row => row.block.id === block.id
-      ? { ...row, block: { ...row.block, checked } } : row) ?? null);
-    if (!drafts.current.has(block.id)) record([block.id], () => db.blocks.update(block.id, { checked }));
+    updateBlock(block, { checked: !block.checked });
   }
 
-  function remove(block: Block) {
-    if (!drafts.current.delete(block.id)) record([block.id], () => db.blocks.delete(block.id));
-    setRows(current => current?.map(row => row.block.id === block.id ? { ...row, motion: 'leave' } : row) ?? null);
+  function remove(blocks: Block[], shownIds: Set<string>) {
+    const ids = new Set(blocks.map(block => block.id));
+    const stored = [...ids].filter(id => !drafts.current.delete(id));
+    if (stored.length) record(stored, () => db.blocks.bulkDelete(stored));
+    // 접기나 필터로 숨겨진 행은 종료 애니메이션 이벤트가 오지 않는다.
+    setRows(current => current?.flatMap<WeekRow>(row => {
+      if (!ids.has(row.block.id)) return [row];
+      return shownIds.has(row.block.id) ? [{ ...row, motion: 'leave' }] : [];
+    }) ?? null);
   }
 
   function finishMotion(id: string, motion: Motion) {
@@ -240,5 +287,6 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
     });
   }
 
-  return { rows, drafts, error, insert, move, paste, save, saveSettings, detachTag, forgetTag, toggleChecked, remove, finishMotion, restore };
+  return { rows, drafts, error, insert, move, paste, save, saveSettings, detachTag, forgetTag, toggleChecked,
+    setCollapsed, setDepth, remove, finishMotion, restore };
 }

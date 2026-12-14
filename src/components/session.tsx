@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from './icons';
 import { resolveText, type DXCAlert, type DXCInputField, type DXCUserInteraction } from 'dexie-cloud-addon';
 import { databaseUrl, db } from '../db/database';
 import styles from './session.module.css';

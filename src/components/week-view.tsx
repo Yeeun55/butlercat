@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarCheck, CalendarRange, ChevronLeft, ChevronRight, Eye, Inbox, PencilLine, RotateCcw, Search, Settings } from 'lucide-react';
+import { CalendarCheck, CalendarRange, ChevronLeft, ArrowRight, Eye, Inbox, PencilLine, RotateCcw, Search, Settings } from './icons';
 import { EssayPanel } from './essay-panel';
 import { useBetweenInsert } from '../hooks/use-between-insert';
 import { WeekBoard } from './week-board';
@@ -102,7 +102,7 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
         <button type="button" aria-label={prev} data-tooltip={prev} onClick={() => move(-1)}><ChevronLeft className="planner-icon" /></button>
         <button type="button" aria-label="오늘" data-tooltip="오늘" onClick={() => { location.hash = plannerHref(route.view, today); }}>
           <CalendarCheck className="planner-icon" /></button>
-        <button type="button" aria-label={next} data-tooltip={next} onClick={() => move(1)}><ChevronRight className="planner-icon" /></button>
+        <button type="button" aria-label={next} data-tooltip={next} onClick={() => move(1)}><ArrowRight className="planner-icon" /></button>
         {day && <button type="button" aria-label="주 보기" data-tooltip="주 보기" onClick={() => openDay(null)}><CalendarRange className="planner-icon" /></button>}
       </>} actions={<>
         {!day && columns.widths && <button className={styles.resetButton} data-tooltip="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"

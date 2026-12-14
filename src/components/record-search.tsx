@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
-import { ArrowUpRight, CalendarDays, FileText, Search, X } from 'lucide-react';
+import { ArrowUpRight, CalendarDays, FileText, Search, X } from './icons';
 import { BUCKET_DATE, db } from '../db/database';
 import { excerpt, noteTitle } from '../db/notes';
 import { SECTION_LABELS } from '../utils/block-content';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NotebookPen, Plus } from 'lucide-react';
+import { NotebookPen, Plus } from './icons';
 import type { DayRecord, Habit } from '../db/database';
 import { MAX_STATUSES, toggleHabit, writeStatuses } from '../db/day-storage';
 import { tagStyle } from '../utils/tags';

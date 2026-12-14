@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
-import { X } from 'lucide-react';
+import { X } from './icons';
 import { BlockSettings, type SettingsTarget } from './block-settings';
 import { InsertButton } from './insert-button';
 import { compareInSection, displayText, savedContent, timelineProblem, SECTION_LABELS } from '../utils/block-content';
-import { BUCKET_DATE, BUCKET_SECTION, SECTION_TYPES, type Block, type Habit, type SectionType } from '../db/database';
+import { BUCKET_DATE, BUCKET_SECTION, MAX_DEPTH, SECTION_TYPES, type Block, type Habit, type SectionType } from '../db/database';
+import { checklistCells, checklistTree, isChild } from '../utils/checklist';
 import { DayHeader } from './day-header';
 import { DayNote } from './day-note';
 import { useDays } from '../hooks/use-days';
@@ -101,6 +102,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
   const [focus, setFocus] = useState<BlockFocus | null>(null);
   const [settings, setSettings] = useState<SettingsTarget | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const [checklistColumns, setChecklistColumns] = useState(1);
   const bucket = useRef<HTMLElement>(null);
   const deferFocus = useRef(false);
   const ready = week.rows !== null && catalog.ready;
@@ -160,6 +162,20 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
 
   useLayoutEffect(() => { syncTimeChipWidth(grid.current); });
   useLayoutEffect(() => {
+    const group = day && grid.current?.querySelector<HTMLElement>('[data-section="checklist"]');
+    if (!group) return;
+    const measure = () => {
+      const style = getComputedStyle(group);
+      const gap = parseFloat(style.columnGap);
+      const min = parseFloat(style.getPropertyValue('--column-min'));
+      setChecklistColumns(style.display === 'grid' ? Math.max(1, Math.floor((group.clientWidth + gap) / (min + gap))) : 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, [day]);
+  useLayoutEffect(() => {
     const observer = new MutationObserver(refreshFontMetrics);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     document.fonts.addEventListener('loadingdone', refreshFontMetrics);
@@ -177,13 +193,27 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
     setTagMenu(null);
   }, [readOnly]);
 
+  const allBlocks = (week.rows ?? []).filter(row => row.motion !== 'leave').map(row => row.block);
+  const { parents, children } = checklistTree(allBlocks);
+  const expandable = new Set<string>();
+  const shownParents = new Set<string>();
+  const shownIds = new Set<string>();
   const displayed = new Map<string, Record<SectionType, WeekRow[]>>([...dates, BUCKET_DATE].map(date => [
     date, { event: [], checklist: [], timeline: [], memo: [] },
   ]));
   for (const row of week.rows ?? []) {
     const tags = row.block.tags.filter(id => tagById.has(id));
     if (active.length && !(tags.length ? tags.some(id => active.includes(id)) : active.includes(NO_TAG_FILTER))) continue;
+    if (row.block.type === 'checklist' && row.motion !== 'leave') {
+      const parent = parents.get(row.block.id);
+      if (!parent) shownParents.add(row.block.id);
+      else if (shownParents.has(parent.id)) {
+        expandable.add(parent.id);
+        if (parent.collapsed) continue;
+      }
+    }
     displayed.get(row.block.date)?.[row.block.type].push(row);
+    shownIds.add(row.block.id);
   }
   for (const groups of displayed.values()) {
     groups.timeline.sort((a, b) => compareInSection(a.block, b.block));
@@ -292,8 +322,11 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
 
   const focusVisible = !focus?.blockId || liveBlocks(focus.date, focus.section).some(block => block.id === focus.blockId);
   useLayoutEffect(() => {
-    if (!focusVisible) setFocus(null);
-  }, [focusVisible]);
+    if (focusVisible || !focus?.blockId) return;
+    const parent = parents.get(focus.blockId);
+    if (parent?.collapsed && shownParents.has(parent.id)) choose(selectBlock(parent.date, parent.type, parent));
+    else setFocus(null);
+  }, [focusVisible, focus]);
 
   useLayoutEffect(() => {
     if (readOnly || settings || tagMenu || !focus || focus.caret === 'native') return;
@@ -319,19 +352,53 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
     if (!jumpTo || !ready) return;
     const bucketId = bucketTargetId(jumpTo);
     if (!day && !bucketId) return;
-    const node = bucketId ? bucket.current?.querySelector<HTMLElement>('[data-row-id="' + CSS.escape(bucketId) + '"]')
-      : grid.current?.querySelector<HTMLElement>(jumpTo === 'essay' ? '[data-day-essay]'
-        : '[data-row-id="' + CSS.escape(jumpTo) + '"], [data-timed-id="' + CSS.escape(jumpTo) + '"]');
-    if (!node) return;
-    node.scrollIntoView({ block: 'center', inline: 'nearest' });
-    node.setAttribute('data-found', '');
-    const timer = window.setTimeout(() => node.removeAttribute('data-found'), 2200);
-    return () => { clearTimeout(timer); node.removeAttribute('data-found'); };
+    if (bucketId && !bucketOpen) return;
+    const parent = parents.get(bucketId ?? jumpTo);
+    if (parent?.collapsed) week.setCollapsed(parent, false);
+    let node: HTMLElement | null | undefined;
+    let timer: number;
+    const frame = requestAnimationFrame(() => {
+      node = bucketId ? bucket.current?.querySelector<HTMLElement>('[data-row-id="' + CSS.escape(bucketId) + '"]')
+        : grid.current?.querySelector<HTMLElement>(jumpTo === 'essay' ? '[data-day-essay]'
+          : '[data-row-id="' + CSS.escape(jumpTo) + '"], [data-timed-id="' + CSS.escape(jumpTo) + '"]');
+      if (!node) return;
+      node.scrollIntoView({ block: 'center', inline: 'nearest' });
+      node.setAttribute('data-found', '');
+      timer = window.setTimeout(() => node?.removeAttribute('data-found'), 2200);
+    });
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); node?.removeAttribute('data-found'); };
   }, [jumpTo, day, ready, selected, bucketOpen]);
 
   function add(date: string, section: SectionType, anchor?: InsertionPoint) {
     if (!ready || readOnly) return;
-    choose(editBlock(week.insert(date, section, active.filter(id => id !== NO_TAG_FILTER), anchor), 'end'));
+    let depth: number | undefined;
+    if (section === 'checklist' && anchor) {
+      if (parents.has(anchor.id)) depth = MAX_DEPTH;
+      const last = children.get(anchor.id)?.at(-1);
+      if (last && anchor.side === 'after') anchor = { id: last.id, side: 'after' };
+    }
+    choose(editBlock(week.insert(date, section, active.filter(id => id !== NO_TAG_FILTER), anchor, depth), 'end'));
+  }
+
+  function changeDepth(block: Block, indent: boolean) {
+    if (readOnly || isChild(block) === indent) return;
+    if (indent) {
+      const peers = allBlocks.filter(item => item.date === block.date && item.type === 'checklist');
+      const previous = peers[peers.findIndex(item => item.id === block.id) - 1];
+      if (!previous) return;
+      const parent = parents.get(previous.id) ?? previous;
+      if (parent.collapsed) week.setCollapsed(parent, false);
+    }
+    week.setDepth(block, indent);
+  }
+
+  function withChildren(blocks: Block[]) {
+    const group = new Map<string, Block>();
+    for (const block of blocks) {
+      group.set(block.id, block);
+      for (const child of children.get(block.id) ?? []) group.set(child.id, child);
+    }
+    return [...group.values()];
   }
 
   function finish(block: Block, text: string, action: Finish) {
@@ -342,16 +409,15 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
     let remove = action === 'cancel' ? isDraft : !text.trim()
       && (isDraft || Boolean(block.text) || !block.tags.some(id => tagById.has(id)));
     const updated = savedContent(block, parsed.text);
-    if (remove) week.remove(block);
-    else if (action !== 'cancel') {
+    if (!remove && action !== 'cancel') {
       const { ids, created } = catalog.resolve(parsed.names);
       const tags = [...new Set([...block.tags.filter(id => tagById.has(id)), ...ids])];
       if (tags.length !== block.tags.length || tags.some((id, i) => id !== block.tags[i])) updated.tags = tags;
       if (!updated.text.trim() && !updated.start && !tags.length) {
-        week.remove(block);
         remove = true;
       } else week.save(block, updated, created);
     }
+    if (remove) week.remove(withChildren([block]), shownIds);
 
     if (action === 'enter') {
       if (remove) choose(null);
@@ -366,7 +432,8 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
         return;
       }
     }
-    choose(remove ? selectBlock(block.date, block.type, rows[index + 1] ?? rows[index - 1]) : position,
+    const following = rows.slice(index + 1).find(item => parents.get(item.id)?.id !== block.id);
+    choose(remove ? selectBlock(block.date, block.type, following ?? rows[index - 1]) : position,
       action === 'blur');
   }
 
@@ -414,11 +481,12 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
   function removePicked(blocks: Block[]) {
     const last = blocks.at(-1);
     if (!last) return;
-    const ids = new Set(blocks.map(block => block.id));
+    const group = withChildren(blocks);
+    const ids = new Set(group.map(block => block.id));
     const peers = liveBlocks(last.date, last.type);
     const rest = peers.filter(block => !ids.has(block.id));
     const next = peers.slice(peers.indexOf(last) + 1).find(block => !ids.has(block.id)) ?? rest.at(-1);
-    blocks.forEach(week.remove);
+    week.remove(group, shownIds);
     choose(selectBlock(last.date, last.type, next));
   }
 
@@ -485,7 +553,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
         const blocks = pickedBlocks();
         if (!blocks.length) return;
         event.preventDefault();
-        writeBlocks(data, blocks);
+        writeBlocks(data, withChildren(blocks));
         if (event.type === 'cut') removePicked(blocks);
       }
     }
@@ -495,18 +563,23 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
   });
 
   function drop(block: Block, target: DropTarget) {
-    const peers = (week.rows ?? []).filter(row => row.motion !== 'leave' && row.block.date === target.date
-      && row.block.type === target.section).map(row => row.block).sort((a, b) => a.order - b.order);
+    const peers = allBlocks.filter(item => item.date === target.date && item.type === target.section);
+    const group = withChildren([block]);
+    const ids = new Set(group.map(item => item.id));
     if (target.date === block.date && target.section === block.type) {
-      const following = peers[peers.findIndex(item => item.id === block.id) + 1];
-      if (target.beforeId === block.id || target.beforeId === (following?.id ?? null)) return;
+      const following = peers[peers.findIndex(item => item.id === block.id) + group.length];
+      if ((target.beforeId && ids.has(target.beforeId)) || target.beforeId === (following?.id ?? null)) return;
     }
-    const remaining = peers.filter(item => item.id !== block.id);
+    const remaining = peers.filter(item => !ids.has(item.id));
     const i = target.beforeId ? remaining.findIndex(item => item.id === target.beforeId) : remaining.length;
     if (i < 0) return;
     const before = remaining[i - 1], after = remaining[i];
-    const order = before && after ? (before.order + after.order) / 2 : after ? after.order - 1 : before ? before.order + 1 : 0;
-    week.move(block, target.date, order, target.section);
+    const step = before && after ? (after.order - before.order) / (group.length + 1) : 1;
+    const start = before ? before.order : (after?.order ?? 1) - group.length - 1;
+    const keepChild = target.section === 'checklist' && isChild(block) && Boolean(before);
+    const parent = before && (parents.get(before.id) ?? before);
+    if (keepChild && parent?.collapsed) week.setCollapsed(parent, false);
+    week.move(group, target.date, target.section, start, step, keepChild);
     choose(selectBlock(target.date, target.section, block));
   }
 
@@ -626,11 +699,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
           break;
         case 'Delete':
         case 'Backspace':
-          if (picked.length > 1) { removePicked(pickedBlocks()); break; }
-          if (block) {
-            week.remove(block);
-            choose(selectBlock(focus.date, focus.section, rows[index + 1] ?? rows[index - 1]));
-          }
+          if (block) removePicked(pickedBlocks());
           break;
         default: return;
       }
@@ -646,6 +715,8 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
   }
 
   function renderRows(date: string, section: SectionType, rows: WeekRow[], dropHere: DropTarget | null, last?: string) {
+    const cells = day && date !== BUCKET_DATE && section === 'checklist' && checklistColumns > 1
+      ? checklistCells(rows.map(row => row.block), checklistColumns, parents) : null;
     return rows.map(({ block, motion }) => (
       <Fragment key={block.id}>
         {motion !== 'leave' && section !== 'timeline' && (
@@ -653,7 +724,8 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
             onInsert={() => add(date, section, { id: block.id, side: 'before' })} />
         )}
         {dropHere?.beforeId === block.id && <div className={styles.dropLine} />}
-        <div className={styles.motion} data-row-id={block.id} data-dragging={dragging?.block.id === block.id || undefined}
+        <div className={styles.motion} data-row-id={block.id} data-depth={block.depth} style={cells?.get(block.id)}
+          data-dragging={dragging && (dragging.block.id === block.id || parents.get(block.id)?.id === dragging.block.id) || undefined}
           data-drop-before={dropHere?.beforeId === block.id || undefined}
           data-drop-after={dropHere?.beforeId === null && last === block.id || undefined}
           onPointerDown={motion === 'leave' ? undefined : e => armBlockDrag(e, block)} data-motion={motion} inert={motion === 'leave'}
@@ -665,6 +737,10 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
           }}>
           <div className={styles.clip}>
             <BlockEditor block={block} catalog={catalog.tags} picked={picked.length > 1 && picked.includes(block.id)} onPick={pick} exiting={motion === 'leave'} readOnly={readOnly}
+              onDepth={changeDepth} onCollapse={expandable.has(block.id) ? () => {
+                if (!readOnly) choose(selectBlock(date, section, block));
+                week.setCollapsed(block, !block.collapsed);
+              } : undefined}
               focus={focus?.blockId === block.id ? focus : null} onFocus={choose}
               tags={block.tags.flatMap(id => tagById.get(id) ?? [])}
               onDetach={id => {

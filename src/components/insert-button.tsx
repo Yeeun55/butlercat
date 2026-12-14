@@ -1,4 +1,4 @@
-import { Plus, CalendarDays, SquareCheck, Clock, StickyNote } from 'lucide-react';
+import { Plus, CalendarDays, SquareCheck, Clock, StickyNote } from './icons';
 import type { SectionType } from '../db/database';
 import { SECTION_LABELS } from '../utils/block-content';
 import styles from './week-view.module.css';
