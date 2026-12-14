@@ -5,12 +5,26 @@ import type { Block, Tag } from '../db/database';
 import { clickedOffset, editBlock, editorText, flattenKeepingCaret, isCompositionKey, leavesEditor, readEditorText, selectBlock, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
 import { eventColor, EVENT_ICONS } from '../utils/event-options';
 import { extractTags, tagStyle } from '../utils/tags';
+import { TagSuggest } from './tag-suggest';
 import tagStyles from './tags.module.css';
 import styles from './week-view.module.css';
+
+const TAG_TRIGGER = /(^|\s)#([\p{L}\p{M}\p{N}_-]*)$/u;
+const SUGGEST_GAP = 4;
+const SUGGEST_KEYS = ['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'];
+
+interface Suggestion {
+  tags: Tag[];
+  query: string;
+  index: number;
+  x: number;
+  y: number;
+}
 
 interface Props {
   block: Block;
   tags: Tag[];
+  catalog: Tag[];
   onDetach: (id: string) => void;
   exiting: boolean;
   picked: boolean;
@@ -25,7 +39,7 @@ interface Props {
   onFinish: (block: Block, text: string, action: Finish) => void;
 }
 
-export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, onDetach, settingsOpen, onSettings, picked, onPick }: Props) {
+export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish, onToggle, tags, catalog, onDetach, settingsOpen, onSettings, picked, onPick }: Props) {
   const editor = useRef<HTMLDivElement>(null);
   const finished = useRef(false);
   const touch = useRef(false);
@@ -33,7 +47,61 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
   const text = displayText(block);
   const [issue, setIssue] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [suggest, setSuggest] = useState<Suggestion | null>(null);
   const Icon = block.type === 'event' ? EVENT_ICONS.find(item => item.id === block.icon)?.Icon : undefined;
+
+  function tagQuery() {
+    const selection = window.getSelection();
+    const node = selection?.focusNode;
+    if (!selection?.isCollapsed || !(node instanceof Text) || !editor.current?.contains(node)) return null;
+    const offset = selection.focusOffset;
+    const match = TAG_TRIGGER.exec(node.data.slice(0, offset));
+    if (!match) return null;
+    const range = document.createRange();
+    range.setStart(node, offset - match[2].length - 1);
+    range.setEnd(node, offset);
+    return { query: match[2], range };
+  }
+
+  function refreshSuggest() {
+    const node = editor.current;
+    if (!node || readOnly || !catalog.length) return setSuggest(null);
+    const trigger = tagQuery();
+    if (!trigger) return setSuggest(null);
+    const query = trigger.query.normalize('NFC').toLowerCase();
+    const matches = catalog.map(tag => ({ tag, name: tag.name.normalize('NFC').toLowerCase() }))
+      .filter(item => item.name.includes(query))
+      .sort((a, b) => Number(b.name.startsWith(query)) - Number(a.name.startsWith(query)));
+    if (!matches.length || (matches.length === 1 && matches[0].name === query)) return setSuggest(null);
+
+    trigger.range.collapse(false);
+    const caret = trigger.range.getBoundingClientRect();
+    const rect = caret.height ? caret : node.getBoundingClientRect();
+    const options = matches.map(item => item.tag);
+    setSuggest(previous => ({
+      tags: options, query, x: rect.left, y: rect.bottom + SUGGEST_GAP,
+      index: previous?.query === query ? Math.min(previous.index, options.length - 1) : 0,
+    }));
+  }
+
+  function acceptSuggest(tag: Tag) {
+    const trigger = tagQuery();
+    const selection = window.getSelection();
+    if (!trigger || !selection || readOnly) return setSuggest(null);
+    const { range } = trigger;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const replacement = '#' + tag.name + ' ';
+    // 브라우저의 실행 취소 기록에 태그 교체를 남긴다.
+    if (!document.execCommand?.('insertText', false, replacement)) {
+      range.deleteContents();
+      const node = document.createTextNode(replacement);
+      range.insertNode(node);
+      selection.collapse(node, node.length);
+    }
+    setSuggest(null);
+  }
+
   function validate() {
     if (block.type !== 'timeline' || mode !== 'edit' || !editor.current) return true;
     const problem = timelineProblem(extractTags(readEditorText(editor.current)).text);
@@ -65,7 +133,7 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
   useEffect(() => {
     if (mode !== 'edit' || block.type !== 'timeline' || settingsOpen) return;
     function guard(event: Event) {
-      if (event.target instanceof Element && !event.target.closest('[data-cancel-block]') && !editor.current?.contains(event.target) && !validate()) {
+      if (event.target instanceof Element && !event.target.closest('#tag-suggest') && !editor.current?.contains(event.target) && !validate()) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -136,6 +204,18 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
   }, [readOnly]);
 
   function keyDown(event: ReactKeyEvent<HTMLDivElement>) {
+    if (suggest && !usesNativeKeys(event.nativeEvent) && SUGGEST_KEYS.includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === 'Escape') setSuggest(null);
+      else if (event.key === 'Enter' || event.key === 'Tab') acceptSuggest(suggest.tags[suggest.index]);
+      else {
+        const step = event.key === 'ArrowUp' ? -1 : 1;
+        const count = suggest.tags.length;
+        setSuggest({ ...suggest, index: (suggest.index + step + count) % count });
+      }
+      return;
+    }
     if (event.key === 'Tab' && !validate()) {
       event.preventDefault();
       return;
@@ -187,7 +267,10 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
         </button>
       )}
       <div ref={editor} aria-invalid={Boolean(issue) || undefined}
-        onInput={() => { if (issue) setIssue(''); }} className={styles.editor} role="textbox" aria-label={SECTION_LABELS[block.type]}
+        onInput={() => { if (issue) setIssue(''); refreshSuggest(); }}
+        className={styles.editor} role="textbox" aria-label={SECTION_LABELS[block.type]}
+        aria-autocomplete="list" aria-controls={suggest ? 'tag-suggest' : undefined}
+        aria-activedescendant={suggest ? 'tag-option-' + suggest.index : undefined}
         data-type={block.type} data-checked={block.checked || undefined}
         aria-multiline="true" aria-readonly={readOnly} tabIndex={readOnly ? -1 : 0}
         data-placeholder={block.type === 'timeline' ? '09:00 ~ 10:00 할 일' : SECTION_LABELS[block.type] + ' 입력…'}
@@ -196,7 +279,13 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
           if (!readOnly && !focus && event.currentTarget.matches(':focus-visible')) onFocus(selectBlock(block.date, block.type, block));
         }} contentEditable={focus && !readOnly ? 'plaintext-only' : false}
         data-block-id={block.id} data-mode={mode} data-armed={mode === 'select' ? '' : undefined}
-        onKeyDown={keyDown} onBlur={() => { if (mode === 'edit' && !settingsOpen) finish('blur'); }}
+        onKeyDown={keyDown}
+        onKeyUp={event => { if (!SUGGEST_KEYS.includes(event.key)) refreshSuggest(); }}
+        onMouseUp={refreshSuggest}
+        onBlur={() => {
+          setSuggest(null);
+          if (mode === 'edit' && !settingsOpen) finish('blur');
+        }}
         onMouseDown={event => {
           if (readOnly || event.button !== 0) return;
           const picking = event.shiftKey || event.ctrlKey || event.metaKey;
@@ -230,7 +319,8 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
           onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, box.left, box.bottom + 4);
         }}><Ellipsis size={14} /></button>}
     </div>
-    {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue} <button type="button" data-cancel-block="" onMouseDown={e => e.preventDefault()} onClick={() => finish('cancel')}>편집 취소</button></div>}
+    {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue}</div>}
+    {suggest && <TagSuggest tags={suggest.tags} index={suggest.index} x={suggest.x} y={suggest.y} onPick={acceptSuggest} />}
     </>
   );
 }

@@ -60,7 +60,7 @@ export function TimeRange({ start, end, onChange, invalid, onValidate }: Props) 
           onClick={() => onChange('', '')}><Eraser className="planner-icon" /></button>
       </div>
       <div className={styles.rail} aria-hidden="true" data-empty={!start && !end || undefined}
-        data-tooltip="양 끝을 끌어 시간 조정 · 가운데를 끌어 구간 이동" onPointerDown={e => {
+        onPointerDown={e => {
         if (e.button !== 0) return;
         const value = position(e);
         const hit = (e.target as HTMLElement).dataset.part;

@@ -63,7 +63,7 @@
   position: relative;
   --block-inset: 6px;
   --block-gap: 4px;
-  --block-symbol-size: 10px;
+  --block-symbol-size: 14px;
   --checkbox-size: 14px;
   --editor-padding-y: 3px;
   --row-height: calc(1.5em + 2 * var(--editor-padding-y));
@@ -309,7 +309,7 @@
 }
 
 .eventIcon:global(.planner-icon) {
-  --icon-size: 10px;
+  --icon-size: var(--block-symbol-size);
   flex: none;
   width: var(--block-symbol-size);
   height: var(--block-symbol-size);
@@ -360,7 +360,7 @@
   display: inline-block; max-width: 100%; min-width: min(100%, var(--time-chip-width, 0px)); overflow: hidden; text-overflow: ellipsis; padding: 0 2px; margin-right: 5px;
   background: var(--hover); color: var(--muted); border-radius: 3px; font-size: 10px;
   letter-spacing: -0.02em; line-height: 1.6; text-align: center;
-  font-variant-numeric: tabular-nums; vertical-align: 1px; white-space: nowrap;
+  font-variant-numeric: tabular-nums; vertical-align: text-bottom; white-space: nowrap;
 }
 .timeSeparator { display: none; }
 

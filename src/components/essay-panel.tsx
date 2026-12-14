@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useNumberSetting } from '../hooks/use-number-setting';
 import { useDays } from '../hooks/use-days';
@@ -30,8 +30,8 @@ export function EssayPanel({ date, readOnly, onDate, onClose }: {
     return () => window.removeEventListener('keydown', keyDown);
   }, [onClose]);
   return <aside aria-label="에세이" className={styles.panel} style={{
-    '--day-color': 'var(--' + weekday.toLowerCase() + ')', width: Math.max(MIN_WIDTH, dragWidth ?? width), maxWidth: MAX_WIDTH_RATIO * 100 + 'vw',
-  } as CSSProperties}>
+    width: Math.max(MIN_WIDTH, dragWidth ?? width), maxWidth: MAX_WIDTH_RATIO * 100 + 'vw',
+  }}>
     <header><button aria-label="이전 날" data-tooltip="이전 날" onClick={() => onDate(localDateKey(addDays(current, -1)))}><ChevronLeft className="planner-icon" /></button>
       <div><strong>{weekday}</strong><time dateTime={date}>{date.replaceAll('-', '.')}</time></div>
       <button aria-label="다음 날" data-tooltip="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ChevronRight className="planner-icon" /></button>

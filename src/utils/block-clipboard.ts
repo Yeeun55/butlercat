@@ -1,5 +1,5 @@
 import { SECTION_TYPES, type Block, type SectionType } from '../db/database';
-import { displayText } from './block-content';
+import { displayText, savedContent } from './block-content';
 
 export type CopiedBlock = Pick<Block, 'type' | 'text' | 'tags' | 'checked' | 'start' | 'end' | 'color' | 'icon'>;
 export const CLIPBOARD_TYPE = 'application/x-butlercat-blocks';
@@ -37,4 +37,20 @@ export function readBlocks(data: DataTransfer): CopiedBlock[] | null {
     return values.filter(item => item && SECTION_TYPES.includes(item.type as SectionType)
       && typeof item.text === 'string' && Array.isArray(item.tags) && item.tags.every((id: unknown) => typeof id === 'string')).map(copyFields);
   } catch { return null; }
+}
+
+export function readTextLines(data: DataTransfer, section: SectionType): CopiedBlock[] | null {
+  if (section !== 'timeline' && section !== 'checklist') return null;
+  const lines = data.getData('text/plain').split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+  return lines.map(line => {
+    const item: CopiedBlock = { type: section, text: line, tags: [] };
+    if (section === 'timeline') return savedContent(item, line);
+    const match = /^[-*] \[([ xX])\] ?([\s\S]*)$/.exec(line);
+    if (match) {
+      item.text = match[2];
+      if (match[1] !== ' ') item.checked = true;
+    }
+    return item;
+  });
 }

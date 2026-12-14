@@ -48,12 +48,6 @@
   --tag-yellow-bg: #fcf6df;
   --tag-yellow-text: #7d6510;
   --tag-yellow-dot: #d9b93b;
-  --mon: #c4477f;
-  --tue: #8b5fbf;
-  --wed: #3b78c9;
-  --thu: #4a9a6b;
-  --fri: #c9932e;
-  --sat: #3b78c9;
   --sun: #d1524a;
   --time-fast: 120ms;
   --time-normal: 160ms;
@@ -106,7 +100,7 @@ body {
 .icon-button { flex: none; width: 28px; padding: 0; }
 :is(.primary-button, .secondary-button, .text-button, .icon-button):disabled { opacity: .5; cursor: default; }
 .icon-button[aria-pressed=true] { color: var(--text); background: var(--hover); }
-:where(button, a, summary, input):focus-visible { outline: 2px solid var(--selection-border); outline-offset: 1px; }
+:where(button, a, summary, input):focus-visible { outline: none; }
 
 .tooltip {
   position: fixed;

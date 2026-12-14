@@ -12,7 +12,7 @@ import { addDays, localDateKey, WEEKDAYS } from '../utils/week';
 import { editBlock, readEditorText, selectBlock, setCaret, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
 import { BlockEditor } from './block-editor';
 import { findDropTarget, type DropTarget } from '../utils/block-drop';
-import { readBlocks, writeBlocks, type CopiedBlock } from '../utils/block-clipboard';
+import { readBlocks, readTextLines, writeBlocks, type CopiedBlock } from '../utils/block-clipboard';
 import { useFollowPointer } from '../hooks/use-follow-pointer';
 import { useNumberSetting } from '../hooks/use-number-setting';
 import { extractTags } from '../utils/tags';
@@ -402,7 +402,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
       const selectable = focus.mode === 'select' && (!input || input.hasAttribute('data-armed'));
       if (event.type === 'paste') {
         if (!selectable && !element?.closest('[data-block-id]')) return;
-        const items = readBlocks(data);
+        const items = readBlocks(data) ?? readTextLines(data, focus.section);
         if (!items?.length) return;
         event.preventDefault();
         if (focus.mode === 'edit' && document.activeElement instanceof HTMLElement) {
@@ -572,7 +572,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
           {WEEKDAYS.map((weekday, index) => {
             const date = dates[index];
             if (day && date !== day) return null;
-            const dayStyle = { '--day-color': `var(--${weekday.toLowerCase()})` } as CSSProperties;
+            const dayStyle: CSSProperties = {};
             const width = previewWidth ?? dayWidth;
             if (day && width) dayStyle.gridTemplateColumns = `min(${width}px, max(${MIN_DAY_MAIN_WIDTH}px, calc(100% - ${DAY_COLUMN_GAP + MIN_DAY_SIDE_WIDTH}px))) minmax(${MIN_DAY_SIDE_WIDTH}px, 1fr)`;
             return (
@@ -616,7 +616,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
                               }
                             }}>
                             <div className={styles.clip}>
-                              <BlockEditor block={block} picked={picked.length > 1 && picked.includes(block.id)} onPick={pick} exiting={motion === 'leave'} readOnly={readOnly}
+                              <BlockEditor block={block} catalog={catalog.tags} picked={picked.length > 1 && picked.includes(block.id)} onPick={pick} exiting={motion === 'leave'} readOnly={readOnly}
                                 focus={focus?.blockId === block.id ? focus : null} onFocus={choose}
                                 tags={block.tags.flatMap(id => tagById.get(id) ?? [])}
                                 onDetach={id => {
@@ -661,10 +661,6 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
           if (await catalog.remove(menuTag.id)) setTagMenu(null);
         }} />}
       {settings && !readOnly && <BlockSettings target={settings} tags={catalog.tags} onClose={() => setSettings(null)}
-        onDelete={() => {
-          week.remove(settings.block);
-          setSettings(null); choose(null);
-        }}
         onApply={(updated, names) => {
           const original = week.rows?.find(row => row.block.id === updated.id)?.block;
           if (!original) return;

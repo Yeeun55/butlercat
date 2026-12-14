@@ -46,7 +46,7 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
   useEffect(() => { if (route.target) setSelected([]); }, [route.target, route.date]);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.altKey && event.code === 'KeyR' && !event.ctrlKey && !event.metaKey && !event.shiftKey
+      if (event.altKey && event.code === 'KeyQ' && !event.ctrlKey && !event.metaKey && !event.shiftKey
         && !event.isComposing && !document.querySelector('dialog[open]')) {
         event.preventDefault();
         void setReadOnly(!readOnly);
@@ -79,7 +79,7 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
       </>} actions={<>
         {!day && columns.widths && <button className={styles.resetButton} data-tooltip="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
           onClick={columns.reset}><RotateCcw className="planner-icon" /></button>}
-        <button className={styles.modeButton} aria-pressed={readOnly} aria-label="읽기 모드" data-tooltip={(readOnly ? '수정 모드' : '조회 모드') + '로 전환 (Alt+R)'}
+        <button className={styles.modeButton} aria-pressed={readOnly} aria-label="읽기 모드" data-tooltip={(readOnly ? '수정 모드' : '조회 모드') + '로 전환 (Alt+Q)'}
           onClick={() => setReadOnly(!readOnly)}><ModeIcon className="planner-icon" /></button>
         <button className={styles.settingsButton} data-tooltip="설정" aria-label="설정"
           onClick={e => setAnchor(e.currentTarget.getBoundingClientRect())}><Settings className="planner-icon" /></button>

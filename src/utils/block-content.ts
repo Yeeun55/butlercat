@@ -4,7 +4,8 @@ export const SECTION_LABELS: Record<SectionType, string> = {
   event: '일정', checklist: '체크리스트', timeline: '타임라인', memo: '메모',
 };
 
-const TIME_RANGE = /^\s*(\d{1,2}:\d{2}|\d{1,4})(?:시)?[ \t]*[-~][ \t]*(\d{1,2}:\d{2}|\d{1,4})(?:시)?(?=\s|\||$)[ \t]*(?:\|[ \t]*)?([\s\S]*)$/;
+// 화면에서 글자만 복사하면 구분선(|)이 빠져 종료 시각과 내용이 붙을 수 있다.
+const TIME_RANGE = /^\s*(\d{1,2}:\d{2}|\d{1,4})(?:시)?[ \t]*[-~][ \t]*(\d{1,2}:\d{2}(?!\d)|\d{1,4}(?=시?(?:\s|\||$)))(?:시)?[ \t]*(?:\|[ \t]*)?([\s\S]*)$/;
 const FIELD_WIDTH = 2;
 const HOURS_PER_DAY = 24;
 const MINUTES_PER_HOUR = 60;
@@ -34,7 +35,7 @@ export function timelineProblem(input: string): string {
   return start && end ? rangeProblem(start, end) : '유효한 시와 분을 입력해 주세요.';
 }
 
-export function savedContent(block: Block, input: string): Block {
+export function savedContent<T extends Pick<Block, 'type' | 'text' | 'start' | 'end'>>(block: T, input: string): T {
   if (block.type !== 'timeline') return { ...block, text: input };
   const match = TIME_RANGE.exec(input);
   if (match) {
