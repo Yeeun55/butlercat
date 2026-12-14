@@ -8,6 +8,10 @@ export const SECTION_TYPES = ['event', 'checklist', 'timeline', 'memo'] as const
 
 export type SectionType = typeof SECTION_TYPES[number];
 
+// 날짜가 정해지지 않은 할 일은 date를 비워 버킷에 둔다. 주간 조회는 날짜 범위로 읽어서 섞이지 않는다.
+export const BUCKET_DATE = '';
+export const BUCKET_SECTION: SectionType = 'checklist';
+
 export interface Block {
   id: string;
   date: string;

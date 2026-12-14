@@ -94,7 +94,7 @@ export function BlockSettings({ target, tags, onClose, onApply }: Props) {
           onChange={changeTime} onValidate={() => setTimeError(rangeProblem(times.start, times.end))} />
         {timeError && <div role="alert" className={styles.error}>{timeError}</div>}
       </>}
-      <fieldset><legend>Tag</legend>
+      <fieldset><legend>태그</legend>
         <div className={styles.tagList}>{suggestions.map(item => {
           const tag = tags.find(t => t.name === item);
           return <button key={item} type="button" className={tagStyles.chip} style={tag ? tagStyle(tag.color) : undefined}

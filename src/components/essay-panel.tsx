@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { useNumberSetting } from '../hooks/use-number-setting';
 import { useDays } from '../hooks/use-days';
@@ -16,6 +16,15 @@ export function EssayPanel({ date, readOnly, onDate, onClose }: {
 }) {
   const [width, save] = useNumberSetting('essay-panel-width', DEFAULT_WIDTH);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const panelWidth = Math.max(MIN_WIDTH, dragWidth ?? width);
+  const maxWidth = MAX_WIDTH_RATIO * 100 + 'vw';
+  useLayoutEffect(() => {
+    // 에세이 너비를 바꿔도 툴바에서 버킷으로 바로 전환할 수 있어야 한다.
+    const page = panel.current?.parentElement;
+    page?.style.setProperty('--essay-width', `min(${panelWidth}px, ${maxWidth})`);
+    return () => { page?.style.removeProperty('--essay-width'); };
+  }, [panelWidth, maxWidth]);
   const followPointer = useFollowPointer();
   const record = useDays([date]).get(date);
   const current = dateFromKey(date);
@@ -29,9 +38,7 @@ export function EssayPanel({ date, readOnly, onDate, onClose }: {
     window.addEventListener('keydown', keyDown);
     return () => window.removeEventListener('keydown', keyDown);
   }, [onClose]);
-  return <aside aria-label="에세이" className={styles.panel} style={{
-    width: Math.max(MIN_WIDTH, dragWidth ?? width), maxWidth: MAX_WIDTH_RATIO * 100 + 'vw',
-  }}>
+  return <aside ref={panel} aria-label="에세이" className={styles.panel} style={{ width: panelWidth, maxWidth }}>
     <header><button aria-label="이전 날" data-tooltip="이전 날" onClick={() => onDate(localDateKey(addDays(current, -1)))}><ChevronLeft className="planner-icon" /></button>
       <div><strong>{weekday}</strong><time dateTime={date}>{date.replaceAll('-', '.')}</time></div>
       <button aria-label="다음 날" data-tooltip="다음 날" onClick={() => onDate(localDateKey(addDays(current, 1)))}><ChevronRight className="planner-icon" /></button>

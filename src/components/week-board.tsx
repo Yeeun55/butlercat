@@ -1,15 +1,17 @@
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import { X } from 'lucide-react';
 import { BlockSettings, type SettingsTarget } from './block-settings';
 import { InsertButton } from './insert-button';
 import { compareInSection, displayText, savedContent, timelineProblem, SECTION_LABELS } from '../utils/block-content';
-import { SECTION_TYPES, type Block, type Habit, type SectionType } from '../db/database';
+import { BUCKET_DATE, BUCKET_SECTION, SECTION_TYPES, type Block, type Habit, type SectionType } from '../db/database';
 import { DayHeader } from './day-header';
 import { DayNote } from './day-note';
 import { useDays } from '../hooks/use-days';
 import { useToday } from '../hooks/use-today';
 import { useWeekBlocks, type InsertionPoint, type WeekRow } from '../hooks/use-week-blocks';
 import { addDays, localDateKey, WEEKDAYS } from '../utils/week';
-import { editBlock, readEditorText, selectBlock, setCaret, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
+import { bucketTargetId } from '../utils/routes';
+import { editBlock, isCompositionKey, readEditorText, selectBlock, setCaret, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
 import { BlockEditor } from './block-editor';
 import { findDropTarget, type DropTarget } from '../utils/block-drop';
 import { readBlocks, readTextLines, writeBlocks, type CopiedBlock } from '../utils/block-clipboard';
@@ -31,6 +33,23 @@ const DAY_COLUMN_GAP = 32;
 const FILTER_KEYS = ['0', '1', '2', '3', '4', '5'];
 const MIN_CALENDAR_HEIGHT = 80;
 const ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const BUCKET_SECTIONS: readonly SectionType[] = [BUCKET_SECTION];
+
+function sectionsOf(date: string): readonly SectionType[] {
+  return date === BUCKET_DATE ? BUCKET_SECTIONS : SECTION_TYPES;
+}
+
+// 버킷에 붙여 넣는 블록은 모두 체크리스트가 된다.
+function toBucketItem(item: CopiedBlock): CopiedBlock {
+  const copy: CopiedBlock = { ...item, type: BUCKET_SECTION };
+  delete copy.start;
+  delete copy.end;
+  return copy;
+}
+
+function lastLiveId(rows: WeekRow[]) {
+  return rows.filter(row => row.motion !== 'leave').at(-1)?.block.id;
+}
 
 function syncTimeChipWidth(grid: HTMLElement | null) {
   if (!grid) return;
@@ -43,6 +62,9 @@ interface Props {
   monday: Date;
   day: string | null;
   essayDate: string | null;
+  bucketOpen: boolean;
+  onBucketOpen: () => void;
+  onBucketClose: () => void;
   onEssay: (date: string) => void;
   onDay: (day: string | null) => void;
   habits: Habit[];
@@ -57,7 +79,8 @@ interface Props {
   setSelected: Dispatch<SetStateAction<string[]>>;
 }
 
-export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, catalog, navigation, jumpTo, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
+export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, onBucketOpen, onBucketClose, habits, catalog,
+  navigation, jumpTo, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
   const dates = WEEKDAYS.map((_, index) => localDateKey(addDays(monday, index)));
   const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
   const today = useToday();
@@ -73,17 +96,20 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
   const dragListeners = useRef<AbortController | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const pickAnchor = useRef<string | null>(null);
+  const restoredInWeek = useRef<Block[] | null>(null);
   const [, refreshFontMetrics] = useReducer((revision: number) => revision + 1, 0);
   const [focus, setFocus] = useState<BlockFocus | null>(null);
   const [settings, setSettings] = useState<SettingsTarget | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const bucket = useRef<HTMLElement>(null);
   const deferFocus = useRef(false);
   const ready = week.rows !== null && catalog.ready;
   const tagById = new Map(catalog.tags.map(tag => [tag.id, tag]));
   const previousTags = useRef(catalog.tags);
   const [tagMenu, setTagMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const menuTag = tagMenu ? tagById.get(tagMenu.id) : undefined;
-  const hasTagged = week.rows?.some(row => (!day || row.block.date === day) && row.motion !== 'leave' && row.block.tags.some(id => tagById.has(id))) ?? false;
+  const hasTagged = week.rows?.some(row => (row.block.date === BUCKET_DATE ? bucketOpen : !day || row.block.date === day)
+    && row.motion !== 'leave' && row.block.tags.some(id => tagById.has(id))) ?? false;
   const active = selected.filter(id => id === NO_TAG_FILTER ? hasTagged : tagById.has(id));
   useLayoutEffect(() => {
     if (ready && active.length !== selected.length) setSelected(active);
@@ -96,6 +122,15 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     previousTags.current = catalog.tags;
     if (tagMenu && !menuTag) setTagMenu(null);
   }, [catalog.tags, tagMenu, menuTag]);
+
+  // 버킷 패널은 주간 격자 밖에 떠 있으므로 둘 다 플래너 영역으로 본다.
+  function inBoard(element: Element) {
+    return Boolean(grid.current?.contains(element) || bucket.current?.contains(element));
+  }
+
+  function boardQuery(selector: string) {
+    return grid.current?.querySelector<HTMLElement>(selector) ?? bucket.current?.querySelector<HTMLElement>(selector) ?? null;
+  }
 
   function toggleFilter(id: string) {
     setSelected(current => current.includes(id) ? current.filter(tag => tag !== id) : [...current, id]);
@@ -142,7 +177,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     setTagMenu(null);
   }, [readOnly]);
 
-  const displayed = new Map<string, Record<SectionType, WeekRow[]>>(dates.map(date => [
+  const displayed = new Map<string, Record<SectionType, WeekRow[]>>([...dates, BUCKET_DATE].map(date => [
     date, { event: [], checklist: [], timeline: [], memo: [] },
   ]));
   for (const row of week.rows ?? []) {
@@ -224,7 +259,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
   }
 
   function vertical(position: BlockFocus, step: number, updated?: Block) {
-    const places = SECTION_TYPES.flatMap(section => {
+    const places = sectionsOf(position.date).flatMap(section => {
       let blocks = liveBlocks(position.date, section);
       if (updated?.type === 'timeline' && section === updated.type) {
         blocks = blocks.map(block => block.id === updated.id ? updated : block).sort(compareInSection);
@@ -242,7 +277,14 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     setFocus(next);
   }
 
-  useLayoutEffect(() => { choose(null); }, [day]);
+  useLayoutEffect(() => {
+    if (!day && restoredInWeek.current) selectRestored(restoredInWeek.current);
+    else choose(null);
+    restoredInWeek.current = null;
+  }, [day]);
+  useLayoutEffect(() => {
+    if (!bucketOpen && focus?.date === BUCKET_DATE) choose(null);
+  }, [bucketOpen]);
   useEffect(() => {
     setDragging(null);
     return () => dragListeners.current?.abort();
@@ -256,8 +298,8 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
   useLayoutEffect(() => {
     if (readOnly || settings || tagMenu || !focus || focus.caret === 'native') return;
     const target = focus.blockId === null
-      ? grid.current?.querySelector<HTMLElement>(`[data-add-date="${focus.date}"][data-add-section="${focus.section}"]`)
-      : grid.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(focus.blockId)}"]`);
+      ? boardQuery(`[data-add-date="${focus.date}"][data-add-section="${focus.section}"]`)
+      : boardQuery(`[data-block-id="${CSS.escape(focus.blockId)}"]`);
     if (!target) return;
     const caret = focus.caret;
     function activate() {
@@ -274,15 +316,18 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
   }, [focus, settings, tagMenu, readOnly]);
 
   useEffect(() => {
-    if (!jumpTo || !day || !ready) return;
-    const selector = jumpTo === 'essay' ? '[data-day-essay]' : '[data-row-id="' + CSS.escape(jumpTo) + '"], [data-timed-id="' + CSS.escape(jumpTo) + '"]';
-    const node = grid.current?.querySelector<HTMLElement>(selector);
+    if (!jumpTo || !ready) return;
+    const bucketId = bucketTargetId(jumpTo);
+    if (!day && !bucketId) return;
+    const node = bucketId ? bucket.current?.querySelector<HTMLElement>('[data-row-id="' + CSS.escape(bucketId) + '"]')
+      : grid.current?.querySelector<HTMLElement>(jumpTo === 'essay' ? '[data-day-essay]'
+        : '[data-row-id="' + CSS.escape(jumpTo) + '"], [data-timed-id="' + CSS.escape(jumpTo) + '"]');
     if (!node) return;
     node.scrollIntoView({ block: 'center', inline: 'nearest' });
     node.setAttribute('data-found', '');
     const timer = window.setTimeout(() => node.removeAttribute('data-found'), 2200);
     return () => { clearTimeout(timer); node.removeAttribute('data-found'); };
-  }, [jumpTo, day, ready, selected]);
+  }, [jumpTo, day, ready, selected, bucketOpen]);
 
   function add(date: string, section: SectionType, anchor?: InsertionPoint) {
     if (!ready || readOnly) return;
@@ -327,7 +372,8 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
 
   function visibleBlock(id: string) {
     const block = week.rows?.find(row => row.block.id === id)?.block;
-    if (!block || (day && block.date !== day)) return undefined;
+    if (!block || (day && block.date !== day && block.date !== BUCKET_DATE)) return undefined;
+    if (!bucketOpen && block.date === BUCKET_DATE) return undefined;
     return liveBlocks(block.date, block.type).find(item => item.id === id);
   }
 
@@ -376,10 +422,33 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     choose(selectBlock(last.date, last.type, next));
   }
 
+  function selectRestored(blocks: Block[]) {
+    if (blocks.some(block => block.date === BUCKET_DATE)) onBucketOpen();
+    if (active.length && blocks.some(block => block.tags.length
+      ? !block.tags.some(id => active.includes(id)) : !active.includes(NO_TAG_FILTER))) setSelected([]);
+    const last = blocks.at(-1);
+    choose(last ? selectBlock(last.date, last.type, last) : null);
+    setPicked(blocks.map(block => block.id));
+    pickAnchor.current = blocks[0]?.id ?? null;
+  }
+
+  async function restoreBlocks(redo: boolean) {
+    const blocks = await week.restore(redo ? 'redo' : 'undo');
+    if (!blocks || !grid.current) return;
+    if (day && blocks.some(block => block.date !== day && block.date !== BUCKET_DATE)) {
+      // 다른 요일로 돌아간 블록도 선택이 보이도록 주간 화면이 열린 뒤 포커스를 옮긴다.
+      restoredInWeek.current = blocks;
+      onDay(null);
+      return;
+    }
+    selectRestored(blocks);
+  }
+
   function pasteBlocks(items: CopiedBlock[]) {
     if (!focus) return;
+    const source = focus.date === BUCKET_DATE ? items.map(toBucketItem) : items;
     const pasted = SECTION_TYPES.flatMap(type => {
-      const group = items.filter(item => item.type === type).map(item => ({
+      const group = source.filter(item => item.type === type).map(item => ({
         ...item, tags: item.tags.filter(id => tagById.has(id)),
       }));
       if (!group.length) return [];
@@ -394,7 +463,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
 
   useLayoutEffect(() => {
     function clipboard(event: ClipboardEvent) {
-      if (event.target instanceof Element && event.target !== document.body && !grid.current?.contains(event.target)) return;
+      if (event.target instanceof Element && event.target !== document.body && !inBoard(event.target)) return;
       const data = event.clipboardData;
       if (!data || !ready || readOnly || !focus || document.querySelector('dialog[open]')) return;
       const element = event.target instanceof Element ? event.target : null;
@@ -427,8 +496,8 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
 
   function drop(block: Block, target: DropTarget) {
     const peers = (week.rows ?? []).filter(row => row.motion !== 'leave' && row.block.date === target.date
-      && row.block.type === block.type).map(row => row.block).sort((a, b) => a.order - b.order);
-    if (target.date === block.date) {
+      && row.block.type === target.section).map(row => row.block).sort((a, b) => a.order - b.order);
+    if (target.date === block.date && target.section === block.type) {
       const following = peers[peers.findIndex(item => item.id === block.id) + 1];
       if (target.beforeId === block.id || target.beforeId === (following?.id ?? null)) return;
     }
@@ -437,8 +506,8 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     if (i < 0) return;
     const before = remaining[i - 1], after = remaining[i];
     const order = before && after ? (before.order + after.order) / 2 : after ? after.order - 1 : before ? before.order + 1 : 0;
-    week.move(block, target.date, order);
-    choose(selectBlock(target.date, block.type, block));
+    week.move(block, target.date, order, target.section);
+    choose(selectBlock(target.date, target.section, block));
   }
 
   function armBlockDrag(event: ReactPointerEvent<HTMLDivElement>, block: Block) {
@@ -460,7 +529,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
         getSelection()?.removeAllRanges();
       }
       e.preventDefault();
-      setDragging({ block, target: findDropTarget(e, block.type) });
+      setDragging({ block, target: findDropTarget(e, block) });
     }, options);
     function end(e: PointerEvent) {
       if (e.pointerId !== pointer) return;
@@ -470,7 +539,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
       function swallow(click: MouseEvent) { click.preventDefault(); click.stopImmediatePropagation(); }
       window.addEventListener('click', swallow, { capture: true, once: true });
       window.setTimeout(() => window.removeEventListener('click', swallow, true), 0);
-      const target = findDropTarget(e, block.type);
+      const target = findDropTarget(e, block);
       if (e.type === 'pointerup' && target) drop(block, target);
     }
     window.addEventListener('pointerup', end, options);
@@ -481,15 +550,29 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     function keyDown(event: KeyboardEvent) {
       if (document.querySelector('dialog[open]') || settings || event.defaultPrevented) return;
       const element = event.target instanceof Element ? event.target : null;
-      const inBoard = !element || element === document.body || grid.current?.contains(element);
-      if (!inBoard && !(element?.closest('[aria-label="태그 필터"]') && FILTER_KEYS.includes(event.key))) return;
+      const boardKey = !element || element === document.body || inBoard(element);
+      const panelEscape = event.key === 'Escape' && (bucketOpen || (day && element?.closest('nav')));
+      const filterKey = element?.closest('[aria-label="태그 필터"]') && FILTER_KEYS.includes(event.key);
+      if (!boardKey && !panelEscape && !filterKey) return;
       const input = element?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
       if (input && !input.hasAttribute('data-armed')) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !isCompositionKey(event)
+        && (event.code === 'KeyZ' || event.key.toLowerCase() === 'z')) {
+        if (!ready || readOnly || essayDate || !boardKey || focus?.mode === 'edit') return;
+        event.preventDefault();
+        void restoreBlocks(event.shiftKey);
+        return;
+      }
       if (!readOnly && ready && focus?.mode === 'select' && focus.blockId && event.shiftKey && !event.ctrlKey && !event.altKey
         && !event.metaKey && !event.isComposing && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
         event.preventDefault(); extendPick(event.key === 'ArrowUp' ? -1 : 1); return;
       }
       if (usesNativeKeys(event)) return;
+      if (bucketOpen && event.key === 'Escape' && focus?.mode !== 'edit') {
+        event.preventDefault();
+        onBucketClose();
+        return;
+      }
       if (event.key === 'Escape' && picked.length > 1) { event.preventDefault(); choose(focus); return; }
       if (day && event.key === 'Escape' && focus?.mode !== 'edit') {
         event.preventDefault();
@@ -529,6 +612,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
         }
         case 'ArrowLeft':
         case 'ArrowRight': {
+          if (focus.date === BUCKET_DATE) break;
           const date = dates[dates.indexOf(focus.date) + (event.key === 'ArrowLeft' ? -1 : 1)];
           if (date) {
             const others = liveBlocks(date, focus.section);
@@ -555,6 +639,53 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
     window.addEventListener('keydown', keyDown);
     return () => window.removeEventListener('keydown', keyDown);
   });
+
+  function dropTargetIn(date: string, section: SectionType) {
+    const target = dragging?.target;
+    return target?.date === date && target.section === section ? target : null;
+  }
+
+  function renderRows(date: string, section: SectionType, rows: WeekRow[], dropHere: DropTarget | null, last?: string) {
+    return rows.map(({ block, motion }) => (
+      <Fragment key={block.id}>
+        {motion !== 'leave' && section !== 'timeline' && (
+          <InsertButton date={date} section={section} before={block.id}
+            onInsert={() => add(date, section, { id: block.id, side: 'before' })} />
+        )}
+        {dropHere?.beforeId === block.id && <div className={styles.dropLine} />}
+        <div className={styles.motion} data-row-id={block.id} data-dragging={dragging?.block.id === block.id || undefined}
+          data-drop-before={dropHere?.beforeId === block.id || undefined}
+          data-drop-after={dropHere?.beforeId === null && last === block.id || undefined}
+          onPointerDown={motion === 'leave' ? undefined : e => armBlockDrag(e, block)} data-motion={motion} inert={motion === 'leave'}
+          onAnimationEnd={event => {
+            if (motion && event.target === event.currentTarget
+              && event.animationName === getComputedStyle(event.currentTarget).animationName) {
+              week.finishMotion(block.id, motion);
+            }
+          }}>
+          <div className={styles.clip}>
+            <BlockEditor block={block} catalog={catalog.tags} picked={picked.length > 1 && picked.includes(block.id)} onPick={pick} exiting={motion === 'leave'} readOnly={readOnly}
+              focus={focus?.blockId === block.id ? focus : null} onFocus={choose}
+              tags={block.tags.flatMap(id => tagById.get(id) ?? [])}
+              onDetach={id => {
+                const remaining = block.tags.filter(other => other !== id && tagById.has(other));
+                const hidesBlock = active.length > 0 && !(remaining.length
+                  ? remaining.some(other => active.includes(other)) : active.includes(NO_TAG_FILTER));
+                if (hidesBlock && focus?.mode === 'edit' && focus.blockId === block.id
+                  && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                week.detachTag(id, block.id);
+              }}
+              settingsOpen={settings?.block.id === block.id}
+              onSettings={openSettings}
+              onFinish={finish} onToggle={week.toggleChecked} />
+          </div>
+        </div>
+      </Fragment>
+    ));
+  }
+
+  const bucketRows = displayed.get(BUCKET_DATE)![BUCKET_SECTION];
+  const bucketDrop = dropTargetIn(BUCKET_DATE, BUCKET_SECTION);
 
   return (
     <>
@@ -588,52 +719,17 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
                   const empty = (!showCalendar || !timed.length) && rows.every(row => row.motion === 'leave');
                   const limitKey = date + '|' + section;
                   const limit = !day && !showCalendar ? sectionHeights[limitKey] : undefined;
-                  const dropHere = dragging?.block.type === section && dragging.target?.date === date ? dragging.target : null;
-                  const last = rows.filter(row => row.motion !== 'leave').at(-1)?.block.id;
+                  const dropHere = dropTargetIn(date, section);
+                  const last = lastLiveId(rows);
                   return <Fragment key={section}>
                     <div data-drop-date={date} data-limited={limit || undefined} style={limit ? { maxHeight: limit } : undefined} role="group" aria-label={SECTION_LABELS[section]}
                       data-section={section} data-calendar={showCalendar || undefined} className={styles.group}>
-                      {showCalendar && <TimelineCalendar key={(day ? 'day|' : 'week|') + fitKey} fill={Boolean(day)} blocks={timed} tags={tagById}
+                      {showCalendar && <TimelineCalendar key={(day ? 'day|' : 'week|') + fitKey} fill={Boolean(day)} blocks={timed} tags={tagById} picked={picked}
                         hours={calendarHours(timed)} readOnly={readOnly} isToday={date === today}
                         viewHeight={calendarHeights[fitKey] ?? null}
                         onChange={(block, start, end) => week.save(block, { ...block, start, end }, [])}
                         onOpen={(block, x, y) => openSettings(block, displayText(block), x, y)} />}
-                      {rows.map(({ block, motion }) => (
-                        <Fragment key={block.id}>
-                          {motion !== 'leave' && section !== 'timeline' && (
-                            <InsertButton date={date} section={section} before={block.id}
-                              onInsert={() => add(date, section, { id: block.id, side: 'before' })} />
-                          )}
-                          {dropHere?.beforeId === block.id && <div className={styles.dropLine} />}
-                          <div className={styles.motion} data-row-id={block.id} data-dragging={dragging?.block.id === block.id || undefined}
-                            data-drop-before={dropHere?.beforeId === block.id || undefined}
-                            data-drop-after={dropHere?.beforeId === null && last === block.id || undefined}
-                            onPointerDown={motion === 'leave' ? undefined : e => armBlockDrag(e, block)} data-motion={motion} inert={motion === 'leave'}
-                            onAnimationEnd={event => {
-                              if (motion && event.target === event.currentTarget
-                                && event.animationName === getComputedStyle(event.currentTarget).animationName) {
-                                week.finishMotion(block.id, motion);
-                              }
-                            }}>
-                            <div className={styles.clip}>
-                              <BlockEditor block={block} catalog={catalog.tags} picked={picked.length > 1 && picked.includes(block.id)} onPick={pick} exiting={motion === 'leave'} readOnly={readOnly}
-                                focus={focus?.blockId === block.id ? focus : null} onFocus={choose}
-                                tags={block.tags.flatMap(id => tagById.get(id) ?? [])}
-                                onDetach={id => {
-                                  const remaining = block.tags.filter(other => other !== id && tagById.has(other));
-                                  const hidesBlock = active.length > 0 && !(remaining.length
-                                    ? remaining.some(other => active.includes(other)) : active.includes(NO_TAG_FILTER));
-                                  if (hidesBlock && focus?.mode === 'edit' && focus.blockId === block.id
-                                    && document.activeElement instanceof HTMLElement) document.activeElement.blur();
-                                  week.detachTag(id, block.id);
-                                }}
-                                settingsOpen={settings?.block.id === block.id}
-                                onSettings={openSettings}
-                                onFinish={finish} onToggle={week.toggleChecked} />
-                            </div>
-                          </div>
-                        </Fragment>
-                      ))}
+                      {renderRows(date, section, rows, dropHere, last)}
                       {dropHere?.beforeId === null && <div className={styles.dropLine} />}
                       <InsertButton date={date} section={section} empty={empty} disabled={!ready || readOnly}
                         onInsert={() => add(date, section)}
@@ -656,6 +752,24 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, habits, cata
           })}
         </div>
       </div>
+      {bucketOpen && <aside ref={bucket} className={styles.bucket} aria-label="버킷" data-read-only={readOnly || undefined}>
+        <header>
+          <strong>버킷</strong>
+          <span>{bucketRows.filter(row => row.motion !== 'leave').length}</span>
+          <button type="button" aria-label="닫기 (Esc)" data-tooltip="닫기 (Esc)" onClick={onBucketClose}>
+            <X className="planner-icon" />
+          </button>
+        </header>
+        <div className={styles.bucketBody}>
+          <div data-drop-date={BUCKET_DATE} data-section={BUCKET_SECTION} role="group" aria-label="버킷 할 일" className={styles.group}>
+            {renderRows(BUCKET_DATE, BUCKET_SECTION, bucketRows, bucketDrop, lastLiveId(bucketRows))}
+            {bucketDrop?.beforeId === null && <div className={styles.dropLine} />}
+            <InsertButton date={BUCKET_DATE} section={BUCKET_SECTION} empty={bucketRows.every(row => row.motion === 'leave')}
+              disabled={!ready || readOnly} onInsert={() => add(BUCKET_DATE, BUCKET_SECTION)}
+              selected={focus?.date === BUCKET_DATE && focus.blockId === null} />
+          </div>
+        </div>
+      </aside>}
       {menuTag && tagMenu && !readOnly && <TagSettings tag={menuTag} x={tagMenu.x} y={tagMenu.y}
         onUpdate={catalog.update} onClose={() => setTagMenu(null)} onDelete={async () => {
           if (await catalog.remove(menuTag.id)) setTagMenu(null);

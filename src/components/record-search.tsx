@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { liveQuery } from 'dexie';
 import { ArrowUpRight, CalendarDays, FileText, Search, X } from 'lucide-react';
-import { db } from '../db/database';
+import { BUCKET_DATE, db } from '../db/database';
 import { excerpt, noteTitle } from '../db/notes';
 import { SECTION_LABELS } from '../utils/block-content';
-import { noteHref, plannerHref } from '../utils/routes';
+import { bucketHref, noteHref, plannerHref } from '../utils/routes';
 import styles from './record-search.module.css';
 
 interface Entry {
@@ -28,10 +28,15 @@ async function loadEntries(): Promise<Entry[]> {
     ...days.filter(day => day.note?.trim()).map(day => ({
       title: '하루 에세이', content: excerpt(day.note!), context: day.date, href: plannerHref('day', day.date, 'essay'),
     })),
-    ...blocks.map(block => ({
-      title: block.text || SECTION_LABELS[block.type], content: [block.start, block.end, ...block.tags.map(id => tagNames.get(id))].filter(Boolean).join(' '),
-      context: block.date + ' · ' + SECTION_LABELS[block.type], href: plannerHref('day', block.date, block.id),
-    })),
+    ...blocks.map(block => {
+      const inBucket = block.date === BUCKET_DATE;
+      return {
+        title: block.text || SECTION_LABELS[block.type],
+        content: [block.start, block.end, ...block.tags.map(id => tagNames.get(id))].filter(Boolean).join(' '),
+        context: (inBucket ? '버킷' : block.date) + ' · ' + SECTION_LABELS[block.type],
+        href: inBucket ? bucketHref(block.id) : plannerHref('day', block.date, block.id),
+      };
+    }),
   ];
 }
 

@@ -151,6 +151,7 @@ function placeBlocks(blocks: Block[], hourHeight: number, family: string) {
 
 interface Props {
   blocks: Block[];
+  picked: string[];
   hours: ReturnType<typeof calendarHours>;
   tags: Map<string, Tag>;
   readOnly: boolean;
@@ -161,7 +162,7 @@ interface Props {
   onOpen: (block: Block, x: number, y: number) => void;
 }
 
-export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, viewHeight, isToday, fill = false, onOpen, onChange }: Props) {
+export function TimelineCalendar({ blocks, picked, hours: dayHours, tags, readOnly, viewHeight, isToday, fill = false, onOpen, onChange }: Props) {
   const now = useNowMinute(isToday);
   const nowHour = Math.floor(now / HOUR);
   const hours = isToday ? {
@@ -315,6 +316,7 @@ export function TimelineCalendar({ blocks, hours: dayHours, tags, readOnly, view
           const tag = tags.get(block.tags[0]);
           const label = (block.text + ' ' + time).trim();
           return <button key={block.id} data-timed-id={block.id} type="button" disabled={readOnly} className={styles.event}
+            data-picked={picked.includes(block.id) || undefined}
             data-tooltip={label} aria-label={label} data-size={size} data-dragging={preview?.id === block.id || undefined}
             style={{ ...(tag && tagStyle(tag.color)), top: (start / HOUR - hours.first) * hourHeight,
               height, width, left, zIndex: lane + 1 }}

@@ -29,6 +29,17 @@ export function plannerHref(view: 'day' | 'week', date: string, target?: string)
   return '#' + view + '/' + date + (target ? '/' + target : '');
 }
 
+const BUCKET_TARGET_PREFIX = 'bucket-';
+
+/** 버킷 항목으로 가는 주소. 이번 주 화면에서 버킷을 열고 해당 항목을 표시한다. */
+export function bucketHref(id: string) {
+  return plannerHref('week', localDateKey(new Date()), BUCKET_TARGET_PREFIX + id);
+}
+
+export function bucketTargetId(target?: string) {
+  return target?.startsWith(BUCKET_TARGET_PREFIX) ? target.slice(BUCKET_TARGET_PREFIX.length) : undefined;
+}
+
 export function noteHref(id?: string) {
   return id ? '#notes/' + id : '#notes';
 }

@@ -1,10 +1,14 @@
-import type { SectionType } from '../db/database';
+import { BUCKET_DATE, type Block, type SectionType } from '../db/database';
 
-export interface DropTarget { date: string; beforeId: string | null }
+export interface DropTarget { date: string; section: SectionType; beforeId: string | null }
 
-export function findDropTarget(event: PointerEvent, type: SectionType): DropTarget | null {
+export function findDropTarget(event: PointerEvent, block: Block): DropTarget | null {
   const group = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-drop-date]');
-  if (!group || group.dataset.section !== type) return null;
+  if (!group) return null;
+  const date = group.dataset.dropDate!;
+  const section = group.dataset.section as SectionType;
+  // 버킷을 오가는 블록만 다른 종류의 칸에 놓을 수 있다.
+  if (section !== block.type && block.date !== BUCKET_DATE && date !== BUCKET_DATE) return null;
   const rows = [...group.querySelectorAll<HTMLElement>(':scope > [data-row-id]:not([inert])')];
   const column = rows.filter(row => {
     const box = row.getBoundingClientRect();
@@ -17,5 +21,5 @@ export function findDropTarget(event: PointerEvent, type: SectionType): DropTarg
   });
   const last = candidates.at(-1);
   const next = before ?? (last && rows[rows.indexOf(last) + 1]);
-  return { date: group.dataset.dropDate!, beforeId: next?.dataset.rowId ?? null };
+  return { date, section, beforeId: next?.dataset.rowId ?? null };
 }

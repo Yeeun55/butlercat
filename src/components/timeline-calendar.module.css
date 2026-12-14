@@ -58,6 +58,7 @@
 }
 
 .event:disabled { cursor: default; opacity: 1; }
+.event[data-picked] { outline: 2px solid var(--selection-border); outline-offset: -2px; }
 .event strong {
   overflow: hidden;
   text-overflow: ellipsis;

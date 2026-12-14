@@ -59,7 +59,7 @@
   padding: 16px;
 }
 
-.week > section {
+.week > section, .bucketBody {
   position: relative;
   --block-inset: 6px;
   --block-gap: 4px;
@@ -336,7 +336,7 @@
 .toolbar > button :global(.planner-icon) { --icon-size: 16px; }
 .resetButton { order: 1; margin-left: auto; }
 .modeButton { order: 2; margin-left: auto; }
-.settingsButton { order: 3; }
+.searchButton, .bucketButton, .settingsButton { order: 3; }
 .toolbar:has(> .resetButton) > .modeButton { margin-left: 0; }
 .slot[data-bottom] :global(.planner-icon) { --icon-size: 14px; }
 .slot:not([data-bottom]) :global(.planner-icon) { --icon-size: 12px; }
@@ -430,7 +430,14 @@
 .dayDivider { position: relative; z-index: 2; grid-column: 1; grid-row: 1 / -1; justify-self: end; align-self: stretch; width: 9px; margin-right: calc(-16px - 4.5px); cursor: col-resize; touch-action: none; }
 .dayDivider::after { content: ''; position: absolute; left: 4px; top: 0; bottom: 0; width: 1px; background: var(--line); }
 .dayDivider:is(:hover,:active)::after { background: var(--selection-border); }
-.modeToast { position: fixed; top: 50%; left: 50%; z-index: 1000; width: 112px; height: 112px; border-radius: 16px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; color: white; font-size: 13px; font-weight: 600; background: rgb(55 53 47 / .45); backdrop-filter: blur(4px); pointer-events: none; animation: mode-toast 900ms ease forwards; }
+.modeToast {
+  position: fixed; top: 50%; left: 50%; z-index: 1000;
+  width: 112px; height: 112px; border-radius: 16px;
+  display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+  color: white; font-size: 13px; font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / .4);
+  background: rgb(55 53 47 / .55); backdrop-filter: blur(4px);
+  pointer-events: none; animation: mode-toast 1.5s ease forwards;
+}
 .modeToast :global(.planner-icon) { --icon-size: 36px; stroke-width: 1.75; }
 @keyframes mode-toast {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(.92); }
@@ -498,4 +505,33 @@
   .toolbar { --button-size: 34px; gap: 2px; padding-inline: 8px; }
   .blockMenu { opacity: .7; }
   .editor[data-mode=edit] { font-size: max(16px, 1em); }
+}
+
+.bucketButton[aria-pressed='true'] { color: var(--text); background: var(--hover); }
+.bucket {
+  position: fixed; inset: 0 0 0 auto; z-index: 200; display: flex; flex-direction: column;
+  width: 320px; max-width: 90vw; border-left: 1px solid var(--line); background: var(--background);
+  box-shadow: -4px 0 16px rgb(0 0 0 / .06);
+}
+.bucket header { display: flex; align-items: baseline; gap: 6px; padding: 12px 12px 4px 16px; }
+.bucket header strong { color: var(--text); font-size: 18px; font-weight: 600; }
+.bucket header span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bucket header button {
+  align-self: center; display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto;
+  border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.bucket header button:hover { background: var(--hover); color: var(--text); }
+.bucketBody { display: flex; flex: 1; flex-direction: column; overflow-y: auto; padding: 4px 16px 16px; }
+/* 빈 아래쪽 공간에 놓아도 버킷 맨 끝으로 들어가게 칸을 패널 높이만큼 늘린다. */
+.bucketBody > .group { flex: 1; }
+.bucket[data-read-only] .slot { pointer-events: none; }
+.bucket[data-read-only] .addFace { visibility: hidden; }
+.bucket:has(.motion[data-dragging]), .bucket:has(.motion[data-dragging]) * { cursor: grabbing !important; user-select: none; }
+@media (min-width: 761px) {
+  /* 패널을 열어도 툴바 버튼과 마지막 요일까지 접근할 수 있게 한다. */
+  .page:has(> .bucket) { margin-right: 320px; }
+  .page:has(> aside[aria-label='에세이']) .toolbar { margin-right: var(--essay-width); overflow-x: auto; }
+}
+@media (max-width: 760px) {
+  .bucket { width: 100%; max-width: 100%; }
 }
