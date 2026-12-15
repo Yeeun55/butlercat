@@ -309,10 +309,6 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
         if (validate()) onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, e.clientX, e.clientY);
       }}>
       {Icon && <Icon className={`planner-icon ${styles.eventIcon}`} aria-hidden="true" />}
-      {onCollapse && <button type="button" className={styles.collapse} aria-expanded={!block.collapsed}
-        aria-label={block.collapsed ? '하위 항목 펼치기' : '하위 항목 접기'} onClick={onCollapse}>
-        <ChevronRight className="planner-icon" />
-      </button>}
       {block.type === 'checklist' && (
         <button type="button" role="checkbox" className={styles.check} aria-checked={Boolean(block.checked)}
           disabled={readOnly} aria-label="완료 전환" data-tooltip="완료 전환"
@@ -355,6 +351,10 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
           onFocus(editBlock(block, offset ?? 'end'));
         }}
       />
+      {onCollapse && <button type="button" className={styles.collapse} aria-expanded={!block.collapsed}
+        aria-label={block.collapsed ? '하위 항목 펼치기' : '하위 항목 접기'} onClick={onCollapse}>
+        <ChevronRight className="planner-icon" />
+      </button>}
       {tags.length > 0 && (
         <div className={`${tagStyles.dots} ${styles.blockTags}`}>
           {tags.map(tag => (

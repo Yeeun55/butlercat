@@ -18,8 +18,14 @@
 .addStatus :global(.planner-icon) { --icon-size: 10px; }
 .dateRow:hover .addStatus, .addStatus:focus-visible { opacity: .6; }
 .dateRow .addStatus:hover { opacity: 1; }
-.habits button { background: var(--tag-bg); opacity: .55; }
-.habits button:hover, .habits button[aria-checked='true'] { opacity: 1; }
+.habits button {
+  appearance: none;
+  color: var(--text);
+  -webkit-text-fill-color: currentColor;
+  background: var(--tag-bg);
+  opacity: 1;
+}
+.habits button:disabled { cursor: default; }
 
 .presets { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: 2px; }
 .presets button, .custom button, .remove {

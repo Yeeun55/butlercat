@@ -111,7 +111,8 @@
 
 .block {
   --symbol-top: calc(var(--editor-padding-y) + (1lh - var(--block-symbol-size)) / 2);
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: flex-start;
   position: relative;
   border-radius: 6px;
@@ -119,7 +120,7 @@
 }
 
 .editor {
-  flex: 1;
+  grid-area: 1 / 2;
   min-width: 0;
   padding: var(--editor-padding-y) var(--block-inset);
   min-height: var(--row-height);
@@ -273,7 +274,7 @@
 .check {
   position: absolute;
   top: calc(var(--editor-padding-y) + (1lh - var(--checkbox-size)) / 2);
-  left: calc(var(--block-inset) + var(--fold-space, 0px));
+  left: var(--block-inset);
   z-index: 1;
   display: grid;
   place-items: center;
@@ -300,27 +301,29 @@
 }
 
 .motion[data-depth='1'] { margin-left: calc(32px - var(--block-inset)); }
-.block:has(.collapse) { --fold-space: 15px; }
 .collapse {
-  position: absolute;
-  top: var(--editor-padding-y);
-  left: 1px;
+  grid-area: 1 / 3;
+  align-self: center;
   display: grid;
   place-items: center;
-  width: 17px;
-  height: 1.5em;
+  width: 18px;
+  height: 18px;
+  margin-right: 3px;
   border: 0;
+  border-radius: 4px;
   padding: 0;
   background: transparent;
-  color: var(--icon-ink);
+  color: var(--icon-light);
   font: inherit;
   cursor: pointer;
+  transition: color var(--time-fast) var(--ease), background-color var(--time-fast) var(--ease);
 }
-.collapse:hover { color: var(--text); }
-.collapse svg { transition: transform var(--time-fast) var(--ease); }
+.collapse[aria-expanded='false'], .block:hover .collapse { color: var(--muted); }
+.block .collapse:is(:hover, :focus-visible) { color: var(--text); background: rgb(55 53 47 / .06); }
+.collapse svg { --icon-size: 11px; transition: transform var(--time-fast) var(--ease); }
 .collapse[aria-expanded='true'] svg { transform: rotate(90deg); }
 .editor[data-type='checklist'] {
-  padding-left: calc(var(--block-inset) + var(--fold-space, 0px) + var(--checkbox-size) + 6px);
+  padding-left: calc(var(--block-inset) + var(--checkbox-size) + 6px);
 }
 
 .editor[data-checked='true'] {
@@ -329,6 +332,7 @@
 }
 
 .eventIcon:global(.planner-icon) {
+  grid-area: 1 / 1;
   --icon-size: var(--block-symbol-size);
   flex: none;
   width: var(--block-symbol-size);
@@ -471,43 +475,45 @@
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1); }
 }
 
+.blockTags { grid-area: 1 / 4; }
+
+/* 본문 열에만 겹쳐서 접기와 태그 버튼은 계속 누를 수 있게 한다. */
 .blockMenu {
+  position: absolute;
+  grid-column: 2 / 3;
+  top: 50%;
+  right: 3px;
+  z-index: 1;
   display: grid;
   place-items: center;
-  align-self: center;
-  flex: none;
   width: 18px;
   height: 18px;
-  margin: 2px 3px 2px 0;
   padding: 0;
   border: 0;
   border-radius: 4px;
-  background: transparent;
+  background: color-mix(in srgb, var(--background) 90%, transparent);
   color: var(--icon-ink);
   opacity: 0;
+  transform: translate(3px, -50%);
+  pointer-events: none;
   cursor: pointer;
-  transition: opacity var(--time-fast) var(--ease), background-color var(--time-fast) var(--ease);
+  transition: opacity var(--time-normal) var(--ease), transform var(--time-normal) var(--ease), background-color var(--time-fast) var(--ease);
 }
-.block:is(:hover, :focus-within) .blockMenu, .blockMenu[aria-expanded='true'] { opacity: 1; }
-.blockMenu:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--text); background: rgb(55 53 47 / .08); }
+.block:hover .blockMenu, .blockMenu:focus-visible {
+  opacity: 1;
+  transform: translate(0, -50%);
+  pointer-events: auto;
+}
+.blockMenu:is(:hover, :focus-visible) { color: var(--text); background: var(--hover); }
 .blockMenu svg { display: block; }
 @container (max-width: 190px) {
-  .block[data-many-tags] {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  .block[data-many-tags] .eventIcon { grid-area: 1 / 1; }
-  .block[data-many-tags] .editor { grid-area: 1 / 2; }
-  .block[data-many-tags] .blockMenu { grid-area: 1 / 3 / span 2; }
   .block[data-many-tags] .blockTags {
-    grid-area: 2 / 2;
-    justify-content: flex-start;
-    max-width: none;
+    grid-area: 2 / 1 / 3 / -1;
     min-height: 0;
     margin: 0;
     padding: 1px var(--block-inset) 5px;
   }
-  .block[data-type='checklist'] .blockTags { padding-left: calc(var(--block-inset) + var(--fold-space, 0px) + var(--checkbox-size) + 6px); }
+  .block[data-many-tags] .blockMenu { grid-row: 1 / 2; }
 }
 .slot:focus-within { height: var(--open-height); }
 .slot:focus-within .addFace { opacity: 1; }
@@ -529,7 +535,7 @@
 }
 @media (pointer: coarse) {
   .toolbar { --button-size: 34px; gap: 2px; padding-inline: 8px; }
-  .blockMenu { opacity: .7; }
+  .block:focus-within .blockMenu { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
   .editor[data-mode=edit] { font-size: max(16px, 1em); }
 }
 
