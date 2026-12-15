@@ -2,7 +2,7 @@ import { HugeiconsIcon, type HugeiconsProps, type IconSvgElement } from '@hugeic
 import {
   Add01Icon, ArrowLeft02Icon, InboxIcon, Calendar03Icon, Calendar04Icon, Tick02Icon, CheckmarkSquare02Icon,
   ArrowLeft01Icon, ArrowRight01Icon, Clock01Icon, Cancel01Icon, Delete02Icon, EraserIcon, Loading03Icon,
-  Note01Icon, MoreHorizontalIcon, UnavailableIcon, NoteEditIcon, File01Icon, ArrowUpRight01Icon,
+  Note01Icon, UnavailableIcon, NoteEditIcon, File01Icon, ArrowUpRight01Icon,
   PencilEdit02Icon, PinIcon, PinOffIcon, ArrowTurnBackwardIcon, Search01Icon, Settings01Icon,
   CalendarCheckIn01Icon, ViewIcon, ChevronRightIcon,
   HeartIcon as HeartData, CakeIcon as CakeData, PartyIcon as PartyData, SmileIcon as SmileData,
@@ -32,7 +32,6 @@ export const Trash2 = wrap(Delete02Icon);
 export const Eraser = wrap(EraserIcon);
 export const LoaderCircle = wrap(Loading03Icon);
 export const StickyNote = wrap(Note01Icon);
-export const Ellipsis = wrap(MoreHorizontalIcon);
 export const Ban = wrap(UnavailableIcon);
 export const NotebookPen = wrap(NoteEditIcon);
 export const FileText = wrap(File01Icon);

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronRight, Ellipsis, X } from './icons';
+import { Check, ChevronRight, X } from './icons';
 import { MEMO_PRESETS, type MemoPreset } from '../utils/memo-presets';
 import { displayText, SECTION_LABELS, timelineProblem } from '../utils/block-content';
 import type { Block, Tag } from '../db/database';
@@ -366,12 +366,6 @@ export function BlockEditor({ block, exiting, readOnly, focus, onFocus, onFinish
           ))}
         </div>
       )}
-      {!readOnly && <button type="button" className={styles.blockMenu} aria-label={SECTION_LABELS[block.type] + ' 설정'} aria-haspopup="dialog" aria-expanded={settingsOpen} data-tooltip="블록 설정"
-        onMouseDown={event => event.preventDefault()} onClick={event => {
-          if (!validate()) return;
-          const box = event.currentTarget.getBoundingClientRect();
-          onSettings(block, mode === 'edit' && editor.current ? readEditorText(editor.current) : text, box.left, box.bottom + 4);
-        }}><Ellipsis size={14} /></button>}
     </div>
     {issue && <div key={attempt} role="alert" className={styles.timeError}>{issue}</div>}
     {chips.map(({ element, preset }) => createPortal(<preset.Icon className="planner-icon" aria-hidden="true" />, element))}

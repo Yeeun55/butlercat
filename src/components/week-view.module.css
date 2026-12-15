@@ -477,35 +477,6 @@
 
 .blockTags { grid-area: 1 / 4; }
 
-/* 본문 열에만 겹쳐서 접기와 태그 버튼은 계속 누를 수 있게 한다. */
-.blockMenu {
-  position: absolute;
-  grid-column: 2 / 3;
-  top: 50%;
-  right: 3px;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--background) 90%, transparent);
-  color: var(--icon-ink);
-  opacity: 0;
-  transform: translate(3px, -50%);
-  pointer-events: none;
-  cursor: pointer;
-  transition: opacity var(--time-normal) var(--ease), transform var(--time-normal) var(--ease), background-color var(--time-fast) var(--ease);
-}
-.block:hover .blockMenu, .blockMenu:focus-visible {
-  opacity: 1;
-  transform: translate(0, -50%);
-  pointer-events: auto;
-}
-.blockMenu:is(:hover, :focus-visible) { color: var(--text); background: var(--hover); }
-.blockMenu svg { display: block; }
 @container (max-width: 190px) {
   .block[data-many-tags] .blockTags {
     grid-area: 2 / 1 / 3 / -1;
@@ -513,7 +484,6 @@
     margin: 0;
     padding: 1px var(--block-inset) 5px;
   }
-  .block[data-many-tags] .blockMenu { grid-row: 1 / 2; }
 }
 .slot:focus-within { height: var(--open-height); }
 .slot:focus-within .addFace { opacity: 1; }
@@ -535,7 +505,6 @@
 }
 @media (pointer: coarse) {
   .toolbar { --button-size: 34px; gap: 2px; padding-inline: 8px; }
-  .block:focus-within .blockMenu { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
   .editor[data-mode=edit] { font-size: max(16px, 1em); }
 }
 
