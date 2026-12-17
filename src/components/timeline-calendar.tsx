@@ -206,10 +206,12 @@ export function TimelineCalendar({ blocks, picked, hours: dayHours, tags, readOn
   useLayoutEffect(() => {
     const node = root.current;
     if (!fill || !node) return;
+    const section = node.closest('section')!;
+    const viewport = node.closest<HTMLElement>('[data-period-scroll]')!;
     let previousHeight: number | undefined;
     function measure() {
       if (!node) return;
-      const height = Math.max(FILL_MIN_HEIGHT, window.innerHeight - node.getBoundingClientRect().top - FILL_BOTTOM_GAP);
+      const height = Math.max(FILL_MIN_HEIGHT, viewport.clientHeight - (node.getBoundingClientRect().top - section.getBoundingClientRect().top) - FILL_BOTTOM_GAP);
       if (height === previousHeight) return;
       previousHeight = height;
       setFillHeight(height);
@@ -217,8 +219,8 @@ export function TimelineCalendar({ blocks, picked, hours: dayHours, tags, readOn
     }
     measure();
     window.addEventListener('resize', measure);
-    const section = node.closest('section');
     const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
     for (const child of section?.children ?? []) {
       if (child.matches('header, [data-section="event"], [data-section="checklist"], [data-section="memo"]')) observer.observe(child);
     }
@@ -237,7 +239,7 @@ export function TimelineCalendar({ blocks, picked, hours: dayHours, tags, readOn
     if (!node || !point) return;
     const drift = axisTop(node) + point.minute / HOUR * hourHeight - point.clientY;
     if (node.hasAttribute('data-scroll')) node.scrollTop += drift;
-    else window.scrollBy(0, drift);
+    else node.closest('[data-period-scroll]')?.scrollBy(0, drift);
   }, [hourHeight]);
 
   useEffect(() => {

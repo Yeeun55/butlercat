@@ -1,101 +1,129 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { addDays, dateFromKey, DAYS_PER_WEEK, localDateKey, startOfWeek, type PlannerView } from '../utils/week';
+import { plannerHref, replacePlannerDate, type PlannerRoute } from '../utils/routes';
 
-const GESTURE_GAP = 180;
-const WHEEL_THRESHOLD = 48;
-const SWIPE_THRESHOLD = 60;
-
-function surface(target: EventTarget | null) {
-  if (!(target instanceof Element) || target.closest('aside, dialog, [data-native-scroll], input, textarea')
-    || document.querySelector('dialog[open], [data-dragging], [data-mode="edit"], .cm-focused')) return null;
-
-  const panel = target.closest('[data-limited], [data-scroll]');
-  const timeline = target.closest('[data-surface]')?.parentElement;
-  if (panel && panel.scrollHeight > panel.clientHeight + 1) return null;
-  if (timeline && timeline.scrollWidth > timeline.clientWidth + 1) return null;
-  return target.closest('[data-period-scroll]');
+function firstRow(view: PlannerView, date: string) {
+  if (view === 'day') return date;
+  const start = dateFromKey(date);
+  if (view === 'month') start.setDate(1);
+  return localDateKey(startOfWeek(start));
 }
 
-function canScroll(area: Element, horizontal: boolean, delta: number) {
-  // 상단에서는 본문의 스크롤 위치와 관계없이 날짜를 바로 넘긴다.
-  if (!horizontal && area.matches('nav')) return false;
-  const element = horizontal ? area : document.documentElement;
-  const position = horizontal ? element.scrollLeft : element.scrollTop;
-  const limit = horizontal ? element.scrollWidth - element.clientWidth : element.scrollHeight - element.clientHeight;
-  return delta < 0 ? position > 1 : position < limit - 1;
+function calendarWindow(view: PlannerView, start: string) {
+  const stride = view === 'day' ? 1 : DAYS_PER_WEEK;
+  const rows = view === 'month' ? 6 : view === 'two-weeks' ? 2 : 1;
+  const buffer = rows * 2;
+  const first = addDays(dateFromKey(start), -buffer * stride);
+  const dates = Array.from({ length: (rows + 2 * buffer) * stride }, (_, index) => localDateKey(addDays(first, index)));
+  return { dates, buffer, rows };
 }
 
-export function usePeriodScroll(move: (direction: number) => void) {
-  const page = useRef<HTMLElement>(null);
-  const navigate = useEffectEvent(move);
+interface Anchor {
+  row: HTMLElement;
+  top: number;
+}
 
-  useEffect(() => {
-    const root = page.current!;
-    let lastTime = -Infinity;
-    let distance = 0;
-    let gesture: 'scroll' | 'navigate' | null = null;
-    let touch: { x: number; y: number; left: number; top: number } | null = null;
+// 실제 스크롤은 브라우저에 맡기고, 화면 앞뒤의 날짜만 교체한다.
+export function usePeriodScroll(route: PlannerRoute) {
+  const viewport = useRef<HTMLDivElement>(null);
+  const { view, date } = route;
+  const [start, setStart] = useState(() => firstRow(view, date));
+  const range = useMemo(() => calendarWindow(view, start), [view, start]);
+  const anchor = useRef<Anchor | null>(null);
+  const applied = useRef('');
+  const key = plannerHref(view, date, route.target);
+  const [reset, setReset] = useState(0);
 
-    function wheel(event: WheelEvent) {
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.buttons) return;
-      const horizontal = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      const delta = horizontal ? event.deltaX || event.deltaY : event.deltaY;
-      if (!delta) return;
-      if (event.timeStamp - lastTime > GESTURE_GAP) {
-        distance = 0;
-        gesture = null;
-      }
-      lastTime = event.timeStamp;
-      // 한 번의 스크롤이 끝에 닿거나 관성이 남아도 다음 기간까지 넘어가지 않는다.
-      if (gesture === 'scroll') return;
-      if (gesture === 'navigate') {
-        event.preventDefault();
-        return;
-      }
-      const area = surface(event.target);
-      if (!area || canScroll(area, horizontal, delta)) {
-        gesture = 'scroll';
-        return;
-      }
-      event.preventDefault();
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1;
-      if (Math.sign(delta) !== Math.sign(distance)) distance = 0;
-      distance += delta * unit;
-      if (Math.abs(distance) >= WHEEL_THRESHOLD) {
-        gesture = 'navigate';
-        navigate(Math.sign(distance));
-      }
+  function resetPosition() {
+    applied.current = '';
+    setReset(n => n + 1);
+  }
+
+  // 화면 위쪽의 기록이 늦게 로드되거나 날짜를 앞에 추가해도 읽던 행을 고정한다.
+  function compensate() {
+    const node = viewport.current;
+    const saved = anchor.current;
+    if (!node || !saved || !node.contains(saved.row)) return;
+    const top = saved.row.offsetTop;
+    if (saved.top !== top) node.scrollTop += top - saved.top;
+    saved.top = top;
+  }
+
+  useLayoutEffect(() => {
+    const node = viewport.current!;
+    if (applied.current === key) {
+      compensate();
+      return;
+    }
+    const first = firstRow(view, date);
+    if (first !== start) {
+      anchor.current = null;
+      setStart(first);
+      return;
+    }
+    const row = node.querySelector<HTMLElement>(`[data-calendar-row="${first}"]`);
+    if (!row) return;
+    applied.current = key;
+    const heading = node.querySelector<HTMLElement>('[data-weekday]');
+    node.scrollTop = row.offsetTop - (heading?.offsetHeight ?? 0);
+    anchor.current = { row, top: row.offsetTop };
+    const column = node.querySelector<HTMLElement>(`section[aria-labelledby="${date}"]`);
+    if (column) node.scrollLeft = column.offsetLeft - (node.clientWidth - column.offsetWidth) / 2;
+  }, [key, date, view, start, reset]);
+
+  const track = useEffectEvent(() => {
+    const node = viewport.current!;
+    if (applied.current !== key) return;
+    const rows = [...node.querySelectorAll<HTMLElement>('[data-calendar-row]')];
+    if (!rows.length) return;
+    const inset = node.querySelector<HTMLElement>('[data-weekday]')?.offsetHeight ?? 0;
+    const top = node.scrollTop + inset;
+    const point = top + (node.clientHeight - inset) * (view === 'two-weeks' ? .25 : .5);
+    let index = 0;
+    while (index + 1 < rows.length && rows[index + 1].offsetTop <= point) index++;
+    const row = rows[index];
+    const rowDate = row.dataset.calendarRow!;
+    anchor.current = { row, top: row.offsetTop };
+
+    const current = dateFromKey(date);
+    const first = dateFromKey(rowDate);
+    let next = rowDate;
+    if (view === 'month') {
+      const middle = addDays(first, 3);
+      next = localDateKey(middle).slice(0, 7) === date.slice(0, 7) ? date : localDateKey(middle);
+    } else if (view !== 'day') {
+      next = localDateKey(addDays(first, (current.getDay() + DAYS_PER_WEEK - 1) % DAYS_PER_WEEK));
+    }
+    if (date !== next) {
+      applied.current = plannerHref(view, next);
+      replacePlannerDate(applied.current);
     }
 
-    function start(event: TouchEvent) {
-      const area = surface(event.target);
-      const point = event.touches[0];
-      touch = area && event.touches.length === 1
-        ? { x: point.clientX, y: point.clientY, left: area.scrollLeft, top: window.scrollY } : null;
+    if (Math.abs(index - range.buffer) < range.rows) return;
+    // 편집 중인 날짜가 렌더링 범위를 벗어날 때만 저장한다. 유효하지 않은 입력은 편집기에 남긴다.
+    const editor = node.querySelector<HTMLElement>('[data-mode="edit"]');
+    const editingDate = editor?.closest('section')?.getAttribute('aria-labelledby');
+    if (editor && editingDate && !calendarWindow(view, rowDate).dates.includes(editingDate)) {
+      editor.blur();
+      requestAnimationFrame(() => {
+        if (viewport.current && editor.dataset.mode !== 'edit') track();
+      });
+      return;
     }
+    setStart(rowDate);
+  });
 
-    function end(event: TouchEvent) {
-      const origin = touch;
-      touch = null;
-      const area = surface(event.target);
-      if (!origin || !area || event.touches.length) return;
-      const dx = origin.x - event.changedTouches[0].clientX;
-      const dy = origin.y - event.changedTouches[0].clientY;
-      const horizontal = Math.abs(dx) > Math.abs(dy);
-      const delta = horizontal ? dx : dy;
-      if (Math.abs(delta) < SWIPE_THRESHOLD || Math.abs(origin.left - area.scrollLeft) > 1
-        || Math.abs(origin.top - window.scrollY) > 1 || canScroll(area, horizontal, delta)) return;
-      navigate(Math.sign(delta));
-    }
-
-    root.addEventListener('wheel', wheel, { passive: false });
-    root.addEventListener('touchstart', start, { passive: true });
-    root.addEventListener('touchend', end);
+  useLayoutEffect(() => {
+    const node = viewport.current!;
+    const onScroll = () => track();
+    const observer = new ResizeObserver(compensate);
+    node.querySelectorAll<HTMLElement>('[data-calendar-row]').forEach(row => observer.observe(row));
+    node.addEventListener('scroll', onScroll, { passive: true });
     return () => {
-      root.removeEventListener('wheel', wheel);
-      root.removeEventListener('touchstart', start);
-      root.removeEventListener('touchend', end);
+      observer.disconnect();
+      node.removeEventListener('scroll', onScroll);
     };
-  }, []);
+  }, [range]);
 
-  return page;
+  return { dates: range.dates, viewport, resetPosition };
 }

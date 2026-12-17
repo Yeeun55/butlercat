@@ -129,6 +129,9 @@ export function MarkdownEditor(props: MarkdownEditorProps) {
     const parent = host.current;
     const page = editor.current?.contentDOM;
     if (!props.dayEssay || !parent || !page) return;
+    // 연속 일간 보기에서는 화면 대신 각 날짜의 시작점을 기준으로 높이를 맞춘다.
+    const viewport = parent.closest<HTMLElement>('[data-period-scroll]');
+    if (viewport) return;
     const measure = () => {
       const height = matchMedia('(max-width: 760px)').matches ? 180 :
         Math.max(160, innerHeight - page.getBoundingClientRect().top - 32);

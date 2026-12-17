@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type Dispatch, type SetStateAction } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type CSSProperties, type ReactNode, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { X } from './icons';
 import { BlockSettings, type SettingsTarget } from './block-settings';
 import { InsertButton } from './insert-button';
@@ -11,8 +11,8 @@ import { useDays } from '../hooks/use-days';
 import { useToday } from '../hooks/use-today';
 import { useWeekBlocks, type InsertionPoint, type WeekRow } from '../hooks/use-week-blocks';
 import { MonthGrid } from './month-grid';
-import { WEEKDAYS } from '../utils/week';
-import { bucketTargetId } from '../utils/routes';
+import { dateFromKey, WEEKDAYS } from '../utils/week';
+import { bucketTargetId, type PlannerRoute } from '../utils/routes';
 import { editBlock, isCompositionKey, readEditorText, selectBlock, setCaret, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
 import { BlockEditor } from './block-editor';
 import { findDropTarget, type DropTarget } from '../utils/block-drop';
@@ -62,9 +62,9 @@ function syncTimeChipWidth(grid: HTMLElement | null) {
 
 interface Props {
   dates: string[];
-  month: string | null;
+  viewport: RefObject<HTMLDivElement | null>;
+  route: PlannerRoute;
   returnLabel: string;
-  day: string | null;
   essayDate: string | null;
   bucketOpen: boolean;
   onBucketOpen: () => void;
@@ -74,7 +74,6 @@ interface Props {
   habits: Habit[];
   catalog: TagCatalog;
   navigation: ReactNode;
-  jumpTo?: string;
   actions: ReactNode;
   calendar: boolean;
   readOnly: boolean;
@@ -83,8 +82,11 @@ interface Props {
   setSelected: Dispatch<SetStateAction<string[]>>;
 }
 
-export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, onEssay, bucketOpen, onBucketOpen, onBucketClose, habits, catalog,
-  navigation, jumpTo, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
+export function WeekBoard({ dates, viewport, route, returnLabel, onDay, essayDate, onEssay, bucketOpen, onBucketOpen, onBucketClose, habits, catalog,
+  navigation, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
+  const { view, date: activeDate, target: jumpTo } = route;
+  const day = view === 'day' ? activeDate : null;
+  const month = view === 'month' ? activeDate.slice(0, 7) : null;
   const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
   const today = useToday();
   const records = useDays(dates);
@@ -112,7 +114,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
   const previousTags = useRef(catalog.tags);
   const [tagMenu, setTagMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const menuTag = tagMenu ? tagById.get(tagMenu.id) : undefined;
-  const hasTagged = week.rows?.some(row => (row.block.date === BUCKET_DATE ? bucketOpen : !day || row.block.date === day)
+  const hasTagged = week.rows?.some(row => (row.block.date === BUCKET_DATE ? bucketOpen : !month || row.block.type !== 'timeline')
     && row.motion !== 'leave' && row.block.tags.some(id => tagById.has(id))) ?? false;
   const active = selected.filter(id => id === NO_TAG_FILTER ? hasTagged : tagById.has(id));
   useLayoutEffect(() => {
@@ -176,7 +178,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
     const observer = new ResizeObserver(measure);
     observer.observe(group);
     return () => observer.disconnect();
-  }, [day]);
+  }, [view, dates[0]]);
   useLayoutEffect(() => {
     const observer = new MutationObserver(refreshFontMetrics);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
@@ -204,6 +206,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
     date, { event: [], checklist: [], timeline: [], memo: [] },
   ]));
   for (const row of week.rows ?? []) {
+    if (!displayed.has(row.block.date) || (month && row.block.type === 'timeline')) continue;
     const tags = row.block.tags.filter(id => tagById.has(id));
     if (active.length && !(tags.length ? tags.some(id => active.includes(id)) : active.includes(NO_TAG_FILTER))) continue;
     if (row.block.type === 'checklist' && row.motion !== 'leave') {
@@ -287,7 +290,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
   }
 
   function liveBlocks(date: string, section: SectionType) {
-    return displayed.get(date)![section].filter(row => row.motion !== 'leave' && !inCalendar(row.block)).map(row => row.block);
+    return (displayed.get(date)?.[section] ?? []).filter(row => row.motion !== 'leave' && !inCalendar(row.block)).map(row => row.block);
   }
 
   function vertical(position: BlockFocus, step: number, updated?: Block) {
@@ -313,18 +316,20 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
     if (!day && restoredInWeek.current) selectRestored(restoredInWeek.current);
     else choose(null);
     restoredInWeek.current = null;
-  }, [day]);
+  }, [view]);
   useLayoutEffect(() => {
     if (!bucketOpen && focus?.date === BUCKET_DATE) choose(null);
   }, [bucketOpen]);
   useEffect(() => {
     setDragging(null);
     return () => dragListeners.current?.abort();
-  }, [day, readOnly]);
+  }, [view, readOnly]);
 
-  const focusVisible = !focus?.blockId || liveBlocks(focus.date, focus.section).some(block => block.id === focus.blockId);
+  const focusVisible = !focus || (displayed.has(focus.date)
+    && (!focus.blockId || liveBlocks(focus.date, focus.section).some(block => block.id === focus.blockId)));
   useLayoutEffect(() => {
-    if (focusVisible || !focus?.blockId) return;
+    if (focusVisible) return;
+    if (!focus?.blockId || !displayed.has(focus.date)) return choose(null);
     const parent = parents.get(focus.blockId);
     if (parent?.collapsed && shownParents.has(parent.id)) choose(selectBlock(parent.date, parent.type, parent));
     else setFocus(null);
@@ -338,7 +343,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
     if (!target) return;
     const caret = focus.caret;
     function activate() {
-      target!.focus();
+      target!.focus({ preventScroll: deferFocus.current });
       if (focus?.blockId) setCaret(target!, caret);
     }
     if (deferFocus.current) {
@@ -350,8 +355,10 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
     activate();
   }, [focus, settings, tagMenu, readOnly]);
 
+  const jumpReady = ready && (!jumpTo || jumpTo === 'essay' || displayed.has(activeDate)
+    && week.rows?.some(row => row.block.id === (bucketTargetId(jumpTo) ?? jumpTo)));
   useEffect(() => {
-    if (!jumpTo || !ready) return;
+    if (!jumpTo || !jumpReady) return;
     const bucketId = bucketTargetId(jumpTo);
     if (!day && !bucketId) return;
     if (bucketId && !bucketOpen) return;
@@ -361,7 +368,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
     let timer: number;
     const frame = requestAnimationFrame(() => {
       node = bucketId ? bucket.current?.querySelector<HTMLElement>('[data-row-id="' + CSS.escape(bucketId) + '"]')
-        : grid.current?.querySelector<HTMLElement>(jumpTo === 'essay' ? '[data-day-essay]'
+        : grid.current?.querySelector<HTMLElement>(jumpTo === 'essay' ? `[aria-labelledby="${day}"] [data-day-essay]`
           : '[data-row-id="' + CSS.escape(jumpTo) + '"], [data-timed-id="' + CSS.escape(jumpTo) + '"]');
       if (!node) return;
       node.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -369,7 +376,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
       timer = window.setTimeout(() => node?.removeAttribute('data-found'), 2200);
     });
     return () => { cancelAnimationFrame(frame); clearTimeout(timer); node?.removeAttribute('data-found'); };
-  }, [jumpTo, day, ready, selected, bucketOpen]);
+  }, [jumpTo, day, jumpReady, selected, bucketOpen]);
 
   function add(date: string, section: SectionType, anchor?: InsertionPoint) {
     if (!ready || readOnly) return;
@@ -441,7 +448,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
 
   function visibleBlock(id: string) {
     const block = week.rows?.find(row => row.block.id === id)?.block;
-    if (!block || (day && block.date !== day && block.date !== BUCKET_DATE)) return undefined;
+    if (!block || !displayed.has(block.date)) return undefined;
     if (!bucketOpen && block.date === BUCKET_DATE) return undefined;
     return liveBlocks(block.date, block.type).find(item => item.id === id);
   }
@@ -670,7 +677,7 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
       if (!focus) {
         if (!ARROWS.includes(event.key)) return;
         event.preventDefault();
-        const date = day ?? (displayed.has(today) ? today : dates[0]);
+        const date = activeDate;
         const section = SECTION_TYPES[0];
         choose(selectBlock(date, section, liveBlocks(date, section)[0]));
         return;
@@ -767,28 +774,33 @@ export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, on
 
   return (
     <>
-      <nav className={styles.toolbar} data-period-scroll="" aria-label="날짜 이동 및 태그 필터">
+      <nav className={styles.toolbar} data-weekly={!month && !day || undefined} aria-label="날짜 이동 및 태그 필터"
+        onWheel={event => {
+          if (event.ctrlKey || event.metaKey || event.altKey || event.target instanceof Element
+            && event.target.closest('select, [data-native-scroll]')) return;
+          viewport.current?.scrollBy(0, event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1));
+        }}>
         {navigation}
         <TagFilters tags={catalog.tags} active={active} onToggle={toggleFilter} showUntagged={hasTagged}
           onSettings={readOnly ? undefined : (tag, x, y) => setTagMenu({ id: tag.id, x, y })} />
         {actions}
       </nav>
-      <div className={styles.viewport} data-period-scroll="">
+      <div className={styles.viewport} ref={viewport} data-period-scroll="">
         {(week.error || catalog.error) && <p role="alert">{week.error || catalog.error}</p>}
         {month ? <MonthGrid month={month} today={today} dates={dates} records={records} tags={tagById}
           displayed={displayed} ready={ready} onDay={onDay} /> :
         <div className={styles.week} ref={grid} aria-busy={!ready} data-read-only={readOnly || undefined}
-          data-day={Boolean(day) || undefined} data-fortnight={dates.length > WEEKDAYS.length || undefined}
+          data-day={Boolean(day) || undefined} data-fortnight={view === 'two-weeks' || undefined}
           data-resized={!day && Boolean(columns.widths) || undefined} style={!day && columns.widths
             ? { gridTemplateColumns: columns.widths.map(w => w + 'px').join(' ') } : undefined}>
           {dates.map((date, index) => {
-            const weekday = WEEKDAYS[index % WEEKDAYS.length];
-            if (day && date !== day) return null;
+            const weekday = WEEKDAYS[day ? (dateFromKey(date).getDay() + 6) % 7 : index % WEEKDAYS.length];
             const dayStyle: CSSProperties = {};
             const width = previewWidth ?? dayWidth;
             if (day && width) dayStyle.gridTemplateColumns = `min(${width}px, max(${MIN_DAY_MAIN_WIDTH}px, calc(100% - ${DAY_COLUMN_GAP + MIN_DAY_SIDE_WIDTH}px))) minmax(${MIN_DAY_SIDE_WIDTH}px, 1fr)`;
             return (
               <section key={date} aria-labelledby={date} style={dayStyle}
+                data-calendar-row={day || index % WEEKDAYS.length === 0 ? date : undefined}
                 onClick={event => { if (!day && event.target === event.currentTarget) add(date, 'memo'); }}>
                 <DayHeader date={date} weekday={weekday} returnLabel={returnLabel} today={today} record={records.get(date)} habits={habits}
                   readOnly={readOnly} large={Boolean(day)} essayOpen={essayDate === date} onEssay={day ? undefined : () => onEssay(date)} onOpen={() => onDay(day ? null : date)} />

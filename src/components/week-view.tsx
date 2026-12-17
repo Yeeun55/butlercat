@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { CalendarCheck, ChevronLeft, ArrowRight, Eye, Inbox, PencilLine, RotateCcw, Search, Settings } from './icons';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { CalendarCheck, ChevronRight, Eye, Inbox, PencilLine, RotateCcw, Search, Settings } from './icons';
 import { EssayPanel } from './essay-panel';
 import { useBetweenInsert } from '../hooks/use-between-insert';
 import { WeekBoard } from './week-board';
 import { AppSettings } from './app-settings';
-import { dateFromKey, localDateKey, moveDate, plannerPeriod, PLANNER_VIEWS, type PlannerView } from '../utils/week';
+import { dateFromKey, plannerLabel, PLANNER_VIEWS, type PlannerView } from '../utils/week';
 import { bucketTargetId, plannerHref, type PlannerRoute } from '../utils/routes';
 import { useHabits } from '../hooks/use-days';
 import { useTags } from '../hooks/use-tags';
@@ -25,16 +25,12 @@ interface Props {
   onSize: (value: number) => void;
 }
 
-function revealColumn(date: string) {
-  const column = document.getElementById(date)?.closest('section');
-  column?.scrollIntoView({ inline: 'center', block: 'nearest' });
-}
+const VIEWS = Object.keys(PLANNER_VIEWS) as PlannerView[];
 
 export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props) {
   const day = route.view === 'day' ? route.date : null;
-  const current = dateFromKey(route.date);
-  const { dates, label } = plannerPeriod(current, route.view);
-  const month = route.view === 'month' ? route.date.slice(0, 7) : null;
+  const label = plannerLabel(dateFromKey(route.date), route.view);
+  const { dates, viewport, resetPosition } = usePeriodScroll(route);
   const [origin, setOrigin] = useState<{ day: string; route: PlannerRoute } | null>(null);
   const overview = origin?.day === day && !route.target ? origin.route : null;
   const today = useToday();
@@ -58,10 +54,6 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
     setModeToast(next);
     void setReadOnly(next);
   }, [modeToast, readOnly, setReadOnly]);
-  useLayoutEffect(() => {
-    if (!day && !month) revealColumn(route.date);
-  }, [route.date, route.view, day, month]);
-
   useEffect(() => { setEssayDate(null); }, [route.date, route.view]);
   useEffect(() => { if (route.target) setSelected([]); }, [route.target, route.date]);
   useEffect(() => {
@@ -69,10 +61,21 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
     setEssayDate(null);
     setBucketOpen(true);
   }, [route.target]);
+  const zoom = useEffectEvent((step: number) => {
+    const next = VIEWS[VIEWS.indexOf(route.view) + step];
+    if (next) changeView(next);
+  });
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.altKey && event.code === 'KeyQ' && !event.ctrlKey && !event.metaKey && !event.shiftKey
-        && !event.isComposing && !document.querySelector('dialog[open]')) {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing
+        || event.keyCode === 229 || document.querySelector('dialog[open]')) return;
+      if (!event.altKey && (event.key === '[' || event.key === ']')) {
+        if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-markdown-editor]')) return;
+        event.preventDefault();
+        if (!event.repeat) zoom(event.key === '[' ? 1 : -1);
+        return;
+      }
+      if (event.altKey && event.code === 'KeyQ') {
         event.preventDefault();
         if (!event.repeat) toggleMode();
       }
@@ -103,48 +106,42 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
     }
   }
   function goToday() {
-    if (route.date === today) {
-      window.scrollTo(0, 0);
-      if (!day && !month) revealColumn(today);
-    }
+    if (route.date === today) resetPosition();
     location.hash = plannerHref(route.view, today);
   }
 
-  function move(direction: number) {
-    location.hash = plannerHref(route.view, localDateKey(moveDate(current, route.view, direction)));
+  function changeView(next: PlannerView) {
+    if (next === route.view) return;
+    if (next === 'day') openDay(route.date);
+    else location.hash = plannerHref(next, route.date);
   }
 
-  const page = usePeriodScroll(move);
-  const unit = { day: '날', week: '주', 'two-weeks': '2주', month: '달' }[route.view];
-  const prev = '이전 ' + unit;
-  const next = '다음 ' + unit;
   return (
-    <main ref={page} className={styles.page} aria-label="플래너">
+    <main className={styles.page} aria-label="플래너">
       <h1 className="sr-only">{label} {PLANNER_VIEWS[route.view]} 보기</h1>
-      <WeekBoard key={dates[0] + '|' + dates.length} dates={dates} month={month} day={day} jumpTo={route.target} essayDate={essayDate}
+      <WeekBoard dates={dates} viewport={viewport} route={route} essayDate={essayDate}
         returnLabel={overview ? PLANNER_VIEWS[overview.view] + ' 보기' : '주 보기'}
         onEssay={date => { closeBucket(); setEssayDate(old => old === date ? null : date); }}
         bucketOpen={bucketOpen} onBucketOpen={() => setBucketOpen(true)} onBucketClose={closeBucket}
         onDay={openDay} habits={habits} catalog={catalog} columns={columns}
         calendar={view === 1} readOnly={readOnly} selected={selected} setSelected={setSelected} navigation={<>
         <div className={styles.period}>
-          <button type="button" aria-label={prev} data-tooltip={prev} onClick={() => move(-1)}><ChevronLeft className="planner-icon" /></button>
-          <button type="button" aria-label={next} data-tooltip={next} onClick={() => move(1)}><ArrowRight className="planner-icon" /></button>
           <button type="button" aria-label="오늘" data-tooltip="오늘" onClick={goToday}>
             <CalendarCheck className="planner-icon" /></button>
-          <span className={styles.range} aria-live="polite" aria-atomic="true" data-tooltip="스크롤로 날짜 이동">{label}</span>
-        </div>
-        <div className={styles.views} role="group" aria-label="보기 단위">
-          {(Object.keys(PLANNER_VIEWS) as PlannerView[]).map(key => (
-            <button type="button" key={key} aria-pressed={route.view === key} onClick={() => {
-              if (route.view === key) return;
-              if (key === 'day') openDay(route.date);
-              else location.hash = plannerHref(key, route.date);
-            }}>{PLANNER_VIEWS[key]}</button>
-          ))}
+          <span className={styles.range} aria-live="polite" aria-atomic="true">{label}</span>
         </div>
       </>} actions={<>
-        {!day && !month && columns.widths && <button className={styles.resetButton} data-tooltip="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
+        <label className={styles.views} data-tooltip="[ 축소 · ] 확대">
+          <select aria-label="보기 단위" aria-keyshortcuts="[ ]" value={route.view} onChange={event => {
+            const next = event.currentTarget.value as PlannerView;
+            event.currentTarget.blur();
+            changeView(next);
+          }}>
+            {VIEWS.map(key => <option key={key} value={key}>{PLANNER_VIEWS[key]}</option>)}
+          </select>
+          <ChevronRight className="planner-icon" aria-hidden="true" />
+        </label>
+        {!day && route.view !== 'month' && columns.widths && <button className={styles.resetButton} data-tooltip="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
           onClick={columns.reset}><RotateCcw className="planner-icon" /></button>}
         <button className={styles.modeButton} aria-pressed={readOnly} aria-label="읽기 모드" data-tooltip={(readOnly ? '편집 모드' : '조회 모드') + '로 전환 (Alt+Q)'}
           onClick={toggleMode}><ModeIcon className="planner-icon" /></button>

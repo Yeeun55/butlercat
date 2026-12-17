@@ -12,7 +12,17 @@ function subscribe(listener: () => void) {
     listener();
   }
   window.addEventListener('hashchange', change);
-  return () => window.removeEventListener('hashchange', change);
+  window.addEventListener('planner-scroll', listener);
+  return () => {
+    window.removeEventListener('hashchange', change);
+    window.removeEventListener('planner-scroll', listener);
+  };
+}
+
+// 스크롤 중에는 방문 기록을 쌓거나 편집기의 포커스를 옮기지 않는다.
+export function replacePlannerDate(href: string) {
+  history.replaceState(history.state, '', href);
+  window.dispatchEvent(new Event('planner-scroll'));
 }
 
 export function useWorkspaceRoute(): WorkspaceRoute {

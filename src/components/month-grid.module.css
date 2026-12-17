@@ -1,14 +1,16 @@
 .month {
-  container-type: inline-size;
   display: grid;
-  flex: 1;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: auto;
-  grid-auto-rows: minmax(102px, 1fr);
-  padding: 0 16px 16px;
+  grid-template-rows: 36px;
+  grid-auto-rows: max(102px, calc((100cqh - 36px) / 6));
+  padding-inline: 16px;
 }
 
 .weekday {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--background);
   padding: 12px 8px 8px;
   color: var(--secondary-text);
   font-size: 11px;
@@ -49,6 +51,7 @@
   font-variant-numeric: tabular-nums;
 }
 .heading time[aria-current] { background: var(--text); color: var(--background); }
+.monthName { font-size: 12px; white-space: nowrap; margin-right: -5px; }
 .status { white-space: nowrap; overflow: hidden; font-size: 12px; }
 .items { display: grid; gap: 1px; width: 100%; }
 .item, .more {
@@ -60,7 +63,7 @@
   padding-inline: 5px;
   border-radius: 4px;
 }
-.item[data-type='event'], .item[data-type='timeline'] {
+.item[data-type='event'] {
   background: var(--tag-bg, var(--event-background));
   color: var(--tag-text, var(--text));
 }
@@ -74,6 +77,8 @@
   .weekday { padding-inline: 0; font-size: 10px; text-align: center; }
   .cell { padding-inline: 2px; }
   .heading, .items { justify-content: center; }
+  .heading { gap: 0; }
+  .monthName { font-size: 10px; margin-right: -2px; }
   .status, .heading :global(.planner-icon) { display: none; }
   .items { display: flex; flex-wrap: wrap; gap: 3px; }
   .item[data-type] {
@@ -87,5 +92,5 @@
   .more { width: 100%; padding: 0; text-align: center; font-size: 10px; }
 }
 @media (max-width: 650px) {
-  .month { padding-inline: 4px; grid-auto-rows: minmax(72px, 1fr); }
+  .month { padding-inline: 4px; grid-auto-rows: max(72px, calc((100cqh - 36px) / 6)); }
 }

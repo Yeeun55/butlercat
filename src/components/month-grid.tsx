@@ -22,16 +22,18 @@ const PREVIEW_LIMIT = 3;
 
 export function MonthGrid({ month, today, dates, records, tags, displayed, ready, onDay }: Props) {
   return <div className={styles.month} aria-busy={!ready}>
-    {WEEKDAYS.map(weekday => <div className={styles.weekday} key={weekday}>{weekday}</div>)}
-    {dates.map(date => {
+    {WEEKDAYS.map(weekday => <div className={styles.weekday} data-weekday="" key={weekday}>{weekday}</div>)}
+    {dates.map((date, index) => {
       const record = records.get(date);
       const groups = displayed.get(date)!;
-      const items = [...groups.event, ...groups.timeline, ...groups.checklist, ...groups.memo]
+      const items = [...groups.event, ...groups.checklist, ...groups.memo]
         .filter(row => row.motion !== 'leave');
       const extra = items.length - PREVIEW_LIMIT;
       return <button type="button" key={date} className={styles.cell} data-outside={!date.startsWith(month) || undefined}
+        data-calendar-row={index % WEEKDAYS.length === 0 ? date : undefined}
         onClick={() => onDay(date)} aria-label={date + ' 하루 보기'} aria-describedby={date}>
         <span className={styles.heading}>
+          {date.endsWith('-01') && <strong className={styles.monthName}>{Number(date.slice(5, 7))}월</strong>}
           <time dateTime={date} aria-current={date === today ? 'date' : undefined}>{Number(date.slice(-2))}</time>
           <span className={styles.status}>{record?.statuses?.join(' ')}</span>
           {record?.note?.trim() && <NotebookPen className="planner-icon" aria-label="에세이" />}
@@ -41,7 +43,6 @@ export function MonthGrid({ month, today, dates, records, tags, displayed, ready
             const tag = tags.get(block.tags[0]);
             return <span key={block.id} className={styles.item} data-type={block.type} data-checked={block.checked || undefined}
               style={{ ...(tag && tagStyle(tag.color)), backgroundColor: eventColor(block.color) }}>
-              {block.start && <b>{block.start} </b>}
               {block.text || tag?.name || SECTION_LABELS[block.type]}
             </span>;
           })}
