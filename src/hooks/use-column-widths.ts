@@ -21,7 +21,7 @@ export function useColumnWidths() {
   function start(event: PointerEvent<HTMLElement>, index: number) {
     if (event.button !== 0) return;
     const section = event.currentTarget.parentElement!;
-    const initial = Array.from(section.parentElement!.children, day => day.getBoundingClientRect().width);
+    const initial = Array.from(section.parentElement!.children).slice(0, WEEKDAYS.length).map(day => day.getBoundingClientRect().width);
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { x: event.clientX, index, initial, current: initial };

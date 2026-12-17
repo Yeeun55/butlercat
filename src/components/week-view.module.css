@@ -13,7 +13,7 @@
   border-bottom: 1px solid var(--line);
 }
 
-.toolbar > button {
+:is(.toolbar, .period) > button {
   display: grid;
   place-items: center;
   width: var(--button-size);
@@ -28,18 +28,68 @@
   transition: color var(--time-fast) var(--ease), background-color var(--time-fast) var(--ease), transform var(--time-fast) var(--ease);
 }
 
-.toolbar > button:active {
+:is(.toolbar, .period) > button:active {
   transform: scale(0.92);
 }
 
-.toolbar > button:hover {
+:is(.toolbar, .period) > button:hover {
   color: var(--text);
   background: var(--hover);
 }
 
-.toolbar > button:focus-visible {
+:is(.toolbar, .period) > button:focus-visible {
   outline: 2px solid var(--selection-border);
   outline-offset: 1px;
+}
+
+.page > .toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--background);
+  overflow-x: auto;
+}
+
+.period, .views {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.range {
+  padding-inline: 2px 8px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.views {
+  padding: 2px;
+  margin-left: 6px;
+  border-radius: 7px;
+  background: var(--hover);
+}
+
+.views button {
+  min-width: 34px;
+  height: calc(var(--button-size) - 4px);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font: 500 12px var(--font-body);
+  color: var(--secondary-text);
+  cursor: pointer;
+}
+
+.views button:hover { color: var(--text); }
+.views button:focus-visible { outline: 2px solid var(--selection-border); }
+.views button[aria-pressed='true'] {
+  background: var(--background);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgb(55 53 47 / .12);
+  font-weight: 600;
 }
 
 .viewport {
@@ -58,6 +108,9 @@
   gap: 24px;
   padding: 16px;
 }
+
+.week[data-fortnight] { grid-template-rows: auto auto; }
+.week[data-fortnight] > section:nth-child(n + 8) { border-top: 1px solid var(--line); padding-top: 16px; }
 
 .week > section, .bucketBody {
   position: relative;
@@ -357,7 +410,7 @@
   animation: time-warning var(--time-slow) ease-in-out;
 }
 
-.toolbar > button :global(.planner-icon) { --icon-size: 16px; }
+:is(.toolbar, .period) > button :global(.planner-icon) { --icon-size: 16px; }
 .resetButton { order: 1; margin-left: auto; }
 .modeButton { order: 2; margin-left: auto; }
 .searchButton, .bucketButton, .settingsButton { order: 3; }
@@ -535,4 +588,9 @@
 }
 @media (max-width: 760px) {
   .bucket { width: 100%; max-width: 100%; }
+  .page > .toolbar { flex-wrap: wrap; padding: 6px 8px; }
+  .period { flex-basis: 100%; }
+  .range { font-size: clamp(11px, 3.4vw, 14px); padding-inline: 3px; }
+  .views { margin-left: 0; }
+  .views button { min-width: 30px; padding-inline: 6px; }
 }

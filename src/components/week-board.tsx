@@ -10,7 +10,8 @@ import { DayNote } from './day-note';
 import { useDays } from '../hooks/use-days';
 import { useToday } from '../hooks/use-today';
 import { useWeekBlocks, type InsertionPoint, type WeekRow } from '../hooks/use-week-blocks';
-import { addDays, localDateKey, WEEKDAYS } from '../utils/week';
+import { MonthGrid } from './month-grid';
+import { WEEKDAYS } from '../utils/week';
 import { bucketTargetId } from '../utils/routes';
 import { editBlock, isCompositionKey, readEditorText, selectBlock, setCaret, usesNativeKeys, type Finish, type BlockFocus } from '../utils/block-focus';
 import { BlockEditor } from './block-editor';
@@ -60,7 +61,9 @@ function syncTimeChipWidth(grid: HTMLElement | null) {
 }
 
 interface Props {
-  monday: Date;
+  dates: string[];
+  month: string | null;
+  returnLabel: string;
   day: string | null;
   essayDate: string | null;
   bucketOpen: boolean;
@@ -80,9 +83,8 @@ interface Props {
   setSelected: Dispatch<SetStateAction<string[]>>;
 }
 
-export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, onBucketOpen, onBucketClose, habits, catalog,
+export function WeekBoard({ dates, month, returnLabel, day, onDay, essayDate, onEssay, bucketOpen, onBucketOpen, onBucketClose, habits, catalog,
   navigation, jumpTo, actions, calendar, readOnly, columns, selected, setSelected }: Props) {
-  const dates = WEEKDAYS.map((_, index) => localDateKey(addDays(monday, index)));
   const week = useWeekBlocks(dates[0], dates[dates.length - 1]);
   const today = useToday();
   const records = useDays(dates);
@@ -502,7 +504,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
 
   async function restoreBlocks(redo: boolean) {
     const blocks = await week.restore(redo ? 'redo' : 'undo');
-    if (!blocks || !grid.current) return;
+    if (!blocks || (!grid.current && !bucket.current)) return;
     if (day && blocks.some(block => block.date !== day && block.date !== BUCKET_DATE)) {
       // 다른 요일로 돌아간 블록도 선택이 보이도록 주간 화면이 열린 뒤 포커스를 옮긴다.
       restoredInWeek.current = blocks;
@@ -657,7 +659,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
         if (id) { event.preventDefault(); toggleFilter(id); }
         return;
       }
-      if (readOnly || !ready || focus?.mode === 'edit') return;
+      if (readOnly || !ready || focus?.mode === 'edit' || (month && focus?.date !== BUCKET_DATE)) return;
       if (day && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
@@ -765,19 +767,22 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
 
   return (
     <>
-      <nav className={styles.toolbar} aria-label="주 이동 및 태그 필터">
+      <nav className={styles.toolbar} data-period-scroll="" aria-label="날짜 이동 및 태그 필터">
         {navigation}
         <TagFilters tags={catalog.tags} active={active} onToggle={toggleFilter} showUntagged={hasTagged}
           onSettings={readOnly ? undefined : (tag, x, y) => setTagMenu({ id: tag.id, x, y })} />
         {actions}
       </nav>
-      <div className={styles.viewport}>
+      <div className={styles.viewport} data-period-scroll="">
         {(week.error || catalog.error) && <p role="alert">{week.error || catalog.error}</p>}
+        {month ? <MonthGrid month={month} today={today} dates={dates} records={records} tags={tagById}
+          displayed={displayed} ready={ready} onDay={onDay} /> :
         <div className={styles.week} ref={grid} aria-busy={!ready} data-read-only={readOnly || undefined}
-          data-day={Boolean(day) || undefined} data-resized={!day && Boolean(columns.widths) || undefined} style={!day && columns.widths
+          data-day={Boolean(day) || undefined} data-fortnight={dates.length > WEEKDAYS.length || undefined}
+          data-resized={!day && Boolean(columns.widths) || undefined} style={!day && columns.widths
             ? { gridTemplateColumns: columns.widths.map(w => w + 'px').join(' ') } : undefined}>
-          {WEEKDAYS.map((weekday, index) => {
-            const date = dates[index];
+          {dates.map((date, index) => {
+            const weekday = WEEKDAYS[index % WEEKDAYS.length];
             if (day && date !== day) return null;
             const dayStyle: CSSProperties = {};
             const width = previewWidth ?? dayWidth;
@@ -785,7 +790,7 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
             return (
               <section key={date} aria-labelledby={date} style={dayStyle}
                 onClick={event => { if (!day && event.target === event.currentTarget) add(date, 'memo'); }}>
-                <DayHeader date={date} weekday={weekday} today={today} record={records.get(date)} habits={habits}
+                <DayHeader date={date} weekday={weekday} returnLabel={returnLabel} today={today} record={records.get(date)} habits={habits}
                   readOnly={readOnly} large={Boolean(day)} essayOpen={essayDate === date} onEssay={day ? undefined : () => onEssay(date)} onOpen={() => onDay(day ? null : date)} />
                 {SECTION_TYPES.map(section => {
                   const group = displayed.get(date)![section];
@@ -820,13 +825,13 @@ export function WeekBoard({ monday, day, onDay, essayDate, onEssay, bucketOpen, 
                 {day && <div className={styles.dayDivider} aria-hidden="true" data-tooltip="끌어서 너비 조절 · 두 번 클릭: 되돌리기"
                   onPointerDown={resizeDay} onDoubleClick={() => saveDayWidth(0)} />}
                 {day ? <div className={styles.dayNote} data-day-essay=""><DayNote key={date} date={date} note={records.get(date)?.note}
-                  readOnly={readOnly} /></div> : <div className={styles.resizer} data-tooltip="요일 너비 조절" onPointerDown={e => columns.start(e, index)}
+                  readOnly={readOnly} /></div> : <div className={styles.resizer} data-tooltip="요일 너비 조절" onPointerDown={e => columns.start(e, index % WEEKDAYS.length)}
                   onPointerMove={columns.move} onPointerUp={columns.end} onPointerCancel={columns.cancel}
                   onLostPointerCapture={columns.cancel} />}
               </section>
             );
           })}
-        </div>
+        </div>}
       </div>
       {bucketOpen && <aside ref={bucket} className={styles.bucket} aria-label="버킷" data-read-only={readOnly || undefined}>
         <header>

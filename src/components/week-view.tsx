@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CalendarCheck, CalendarRange, ChevronLeft, ArrowRight, Eye, Inbox, PencilLine, RotateCcw, Search, Settings } from './icons';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { CalendarCheck, ChevronLeft, ArrowRight, Eye, Inbox, PencilLine, RotateCcw, Search, Settings } from './icons';
 import { EssayPanel } from './essay-panel';
 import { useBetweenInsert } from '../hooks/use-between-insert';
 import { WeekBoard } from './week-board';
 import { AppSettings } from './app-settings';
-import { addDays, dateFromKey, localDateKey, startOfWeek } from '../utils/week';
+import { dateFromKey, localDateKey, moveDate, plannerPeriod, PLANNER_VIEWS, type PlannerView } from '../utils/week';
 import { bucketTargetId, plannerHref, type PlannerRoute } from '../utils/routes';
 import { useHabits } from '../hooks/use-days';
 import { useTags } from '../hooks/use-tags';
@@ -12,6 +12,7 @@ import { useTimelineView } from '../hooks/use-timeline-view';
 import { useTagDots } from '../hooks/use-tag-dots';
 import { useReadOnly } from '../hooks/use-read-only';
 import { useColumnWidths } from '../hooks/use-column-widths';
+import { usePeriodScroll } from '../hooks/use-period-scroll';
 import { useToday } from '../hooks/use-today';
 import styles from './week-view.module.css';
 
@@ -24,11 +25,18 @@ interface Props {
   onSize: (value: number) => void;
 }
 
+function revealColumn(date: string) {
+  const column = document.getElementById(date)?.closest('section');
+  column?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+
 export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props) {
   const day = route.view === 'day' ? route.date : null;
   const current = dateFromKey(route.date);
-  const monday = startOfWeek(current);
-  const weekKey = localDateKey(monday);
+  const { dates, label } = plannerPeriod(current, route.view);
+  const month = route.view === 'month' ? route.date.slice(0, 7) : null;
+  const [origin, setOrigin] = useState<{ day: string; route: PlannerRoute } | null>(null);
+  const overview = origin?.day === day && !route.target ? origin.route : null;
   const today = useToday();
   const [essayDate, setEssayDate] = useState<string | null>(null);
   const [bucketOpen, setBucketOpen] = useState(false);
@@ -50,6 +58,10 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
     setModeToast(next);
     void setReadOnly(next);
   }, [modeToast, readOnly, setReadOnly]);
+  useLayoutEffect(() => {
+    if (!day && !month) revealColumn(route.date);
+  }, [route.date, route.view, day, month]);
+
   useEffect(() => { setEssayDate(null); }, [route.date, route.view]);
   useEffect(() => { if (route.target) setSelected([]); }, [route.target, route.date]);
   useEffect(() => {
@@ -83,29 +95,56 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
   }
 
   function openDay(date: string | null) {
-    location.hash = plannerHref(date ? 'day' : 'week', date ?? weekKey);
+    if (date) {
+      setOrigin({ day: date, route });
+      location.hash = plannerHref('day', date);
+    } else {
+      location.hash = overview ? plannerHref(overview.view, overview.date) : plannerHref('week', route.date);
+    }
   }
-  function move(direction: number) {
-    location.hash = plannerHref(route.view, localDateKey(addDays(day ? current : monday, direction * (day ? 1 : 7))));
+  function goToday() {
+    if (route.date === today) {
+      window.scrollTo(0, 0);
+      if (!day && !month) revealColumn(today);
+    }
+    location.hash = plannerHref(route.view, today);
   }
 
-  const prev = day ? '이전 날' : '이전 주';
-  const next = day ? '다음 날' : '다음 주';
+  function move(direction: number) {
+    location.hash = plannerHref(route.view, localDateKey(moveDate(current, route.view, direction)));
+  }
+
+  const page = usePeriodScroll(move);
+  const unit = { day: '날', week: '주', 'two-weeks': '2주', month: '달' }[route.view];
+  const prev = '이전 ' + unit;
+  const next = '다음 ' + unit;
   return (
-    <main className={styles.page} aria-label="주간 할 일">
-      <h1 className="sr-only">{day ? day + ' 하루 보기' : weekKey + ' 주간 플래너'}</h1>
-      <WeekBoard key={weekKey} monday={monday} day={day} jumpTo={route.target} essayDate={essayDate}
+    <main ref={page} className={styles.page} aria-label="플래너">
+      <h1 className="sr-only">{label} {PLANNER_VIEWS[route.view]} 보기</h1>
+      <WeekBoard key={dates[0] + '|' + dates.length} dates={dates} month={month} day={day} jumpTo={route.target} essayDate={essayDate}
+        returnLabel={overview ? PLANNER_VIEWS[overview.view] + ' 보기' : '주 보기'}
         onEssay={date => { closeBucket(); setEssayDate(old => old === date ? null : date); }}
         bucketOpen={bucketOpen} onBucketOpen={() => setBucketOpen(true)} onBucketClose={closeBucket}
         onDay={openDay} habits={habits} catalog={catalog} columns={columns}
         calendar={view === 1} readOnly={readOnly} selected={selected} setSelected={setSelected} navigation={<>
-        <button type="button" aria-label={prev} data-tooltip={prev} onClick={() => move(-1)}><ChevronLeft className="planner-icon" /></button>
-        <button type="button" aria-label="오늘" data-tooltip="오늘" onClick={() => { location.hash = plannerHref(route.view, today); }}>
-          <CalendarCheck className="planner-icon" /></button>
-        <button type="button" aria-label={next} data-tooltip={next} onClick={() => move(1)}><ArrowRight className="planner-icon" /></button>
-        {day && <button type="button" aria-label="주 보기" data-tooltip="주 보기" onClick={() => openDay(null)}><CalendarRange className="planner-icon" /></button>}
+        <div className={styles.period}>
+          <button type="button" aria-label={prev} data-tooltip={prev} onClick={() => move(-1)}><ChevronLeft className="planner-icon" /></button>
+          <button type="button" aria-label={next} data-tooltip={next} onClick={() => move(1)}><ArrowRight className="planner-icon" /></button>
+          <button type="button" aria-label="오늘" data-tooltip="오늘" onClick={goToday}>
+            <CalendarCheck className="planner-icon" /></button>
+          <span className={styles.range} aria-live="polite" aria-atomic="true" data-tooltip="스크롤로 날짜 이동">{label}</span>
+        </div>
+        <div className={styles.views} role="group" aria-label="보기 단위">
+          {(Object.keys(PLANNER_VIEWS) as PlannerView[]).map(key => (
+            <button type="button" key={key} aria-pressed={route.view === key} onClick={() => {
+              if (route.view === key) return;
+              if (key === 'day') openDay(route.date);
+              else location.hash = plannerHref(key, route.date);
+            }}>{PLANNER_VIEWS[key]}</button>
+          ))}
+        </div>
       </>} actions={<>
-        {!day && columns.widths && <button className={styles.resetButton} data-tooltip="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
+        {!day && !month && columns.widths && <button className={styles.resetButton} data-tooltip="요일 너비 되돌리기" aria-label="요일 너비 되돌리기"
           onClick={columns.reset}><RotateCcw className="planner-icon" /></button>}
         <button className={styles.modeButton} aria-pressed={readOnly} aria-label="읽기 모드" data-tooltip={(readOnly ? '편집 모드' : '조회 모드') + '로 전환 (Alt+Q)'}
           onClick={toggleMode}><ModeIcon className="planner-icon" /></button>

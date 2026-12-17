@@ -101,7 +101,7 @@ export function useWeekBlocks(firstDate: string, lastDate: string) {
             .sort((a, b) => a.block.order - b.block.order);
         });
       } catch {
-        if (active) setError('이번 주 블록을 불러올 수 없습니다.');
+        if (active) setError('선택한 기간의 블록을 불러올 수 없습니다.');
       }
     }
     const subscription = databaseUrl ? db.cloud.events.syncComplete.subscribe(refresh) : undefined;

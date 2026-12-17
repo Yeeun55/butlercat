@@ -14,16 +14,17 @@ interface Props {
   habits: Habit[];
   readOnly: boolean;
   large: boolean;
+  returnLabel: string;
   onEssay?: () => void;
   essayOpen?: boolean;
   onOpen: () => void;
 }
 
-export function DayHeader({ date, weekday, today, record, habits, readOnly, large, onOpen, onEssay, essayOpen }: Props) {
+export function DayHeader({ date, weekday, today, record, habits, readOnly, large, returnLabel, onOpen, onEssay, essayOpen }: Props) {
   const [picker, setPicker] = useState<{ index: number; x: number; y: number } | null>(null);
   useEffect(() => { if (readOnly) setPicker(null); }, [readOnly]);
   const statuses = record?.statuses ?? [];
-  const title = large ? '주 보기' : date + ' 하루 보기';
+  const title = large ? returnLabel : date + ' 하루 보기';
   function openPicker(index: number, button: HTMLButtonElement) {
     const rect = button.getBoundingClientRect();
     setPicker({ index, x: rect.left, y: rect.bottom + 4 });

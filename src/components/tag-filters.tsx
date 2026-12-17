@@ -16,7 +16,7 @@ interface Props {
 export function TagFilters({ tags, active, onToggle, showUntagged, onSettings }: Props) {
   if (!tags.length && !showUntagged) return null;
   return (
-    <div className={styles.filters} role="group" aria-label="태그 필터"
+    <div className={styles.filters} data-native-scroll="" role="group" aria-label="태그 필터"
       onClickCapture={() => {
         const editor = document.activeElement;
         if (editor instanceof HTMLElement && editor.dataset.mode === 'edit') editor.blur();
