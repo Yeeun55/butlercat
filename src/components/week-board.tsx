@@ -774,12 +774,7 @@ export function WeekBoard({ dates, viewport, route, returnLabel, onDay, essayDat
 
   return (
     <>
-      <nav className={styles.toolbar} data-weekly={!month && !day || undefined} aria-label="날짜 이동 및 태그 필터"
-        onWheel={event => {
-          if (event.ctrlKey || event.metaKey || event.altKey || event.target instanceof Element
-            && event.target.closest('select, [data-native-scroll]')) return;
-          viewport.current?.scrollBy(0, event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1));
-        }}>
+      <nav className={styles.toolbar} data-weekly={!month && !day || undefined} aria-label="날짜 이동 및 태그 필터">
         {navigation}
         <TagFilters tags={catalog.tags} active={active} onToggle={toggleFilter} showUntagged={hasTagged}
           onSettings={readOnly ? undefined : (tag, x, y) => setTagMenu({ id: tag.id, x, y })} />

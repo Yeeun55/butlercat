@@ -119,3 +119,25 @@ body {
   animation: tooltip-in var(--time-fast) var(--ease);
 }
 @keyframes tooltip-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-period-scroll] { view-transition-name: planner; }
+  ::view-transition-group(planner) {
+    overflow: clip;
+    animation-duration: 300ms;
+    animation-timing-function: cubic-bezier(.2, .75, .25, 1);
+  }
+  ::view-transition-old(planner), ::view-transition-new(planner) {
+    transform-origin: var(--planner-origin, center);
+    mix-blend-mode: normal;
+    animation: planner-zoom-in 300ms cubic-bezier(.2, .75, .25, 1) both;
+  }
+  ::view-transition-old(planner) { animation-name: planner-zoom-out; }
+  @keyframes planner-zoom-out {
+    to { opacity: 0; transform: scale(var(--planner-to)); }
+  }
+  @keyframes planner-zoom-in {
+    from { opacity: 0; transform: scale(var(--planner-from)); }
+    to { opacity: 1; transform: scale(1); }
+  }
+}

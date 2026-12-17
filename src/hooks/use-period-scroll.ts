@@ -1,5 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addDays, dateFromKey, DAYS_PER_WEEK, localDateKey, startOfWeek, type PlannerView } from '../utils/week';
+import { connectPeriodMotion } from './period-motion';
 import { plannerHref, replacePlannerDate, type PlannerRoute } from '../utils/routes';
 
 function firstRow(view: PlannerView, date: string) {
@@ -31,6 +32,7 @@ export function usePeriodScroll(route: PlannerRoute) {
   const range = useMemo(() => calendarWindow(view, start), [view, start]);
   const anchor = useRef<Anchor | null>(null);
   const applied = useRef('');
+  const motion = useRef<ReturnType<typeof connectPeriodMotion> | null>(null);
   const key = plannerHref(view, date, route.target);
   const [reset, setReset] = useState(0);
 
@@ -55,6 +57,7 @@ export function usePeriodScroll(route: PlannerRoute) {
       compensate();
       return;
     }
+    motion.current?.cancel();
     const first = firstRow(view, date);
     if (first !== start) {
       anchor.current = null;
@@ -81,6 +84,7 @@ export function usePeriodScroll(route: PlannerRoute) {
     const point = top + (node.clientHeight - inset) * (view === 'two-weeks' ? .25 : .5);
     let index = 0;
     while (index + 1 < rows.length && rows[index + 1].offsetTop <= point) index++;
+    if (view === 'two-weeks') index -= index % 2;
     const row = rows[index];
     const rowDate = row.dataset.calendarRow!;
     anchor.current = { row, top: row.offsetTop };
@@ -115,15 +119,19 @@ export function usePeriodScroll(route: PlannerRoute) {
 
   useLayoutEffect(() => {
     const node = viewport.current!;
-    const onScroll = () => track();
     const observer = new ResizeObserver(compensate);
     node.querySelectorAll<HTMLElement>('[data-calendar-row]').forEach(row => observer.observe(row));
-    node.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      observer.disconnect();
-      node.removeEventListener('scroll', onScroll);
-    };
+    return () => observer.disconnect();
   }, [range]);
+
+  useLayoutEffect(() => {
+    const handlers = connectPeriodMotion(viewport.current!, view, track);
+    motion.current = handlers;
+    return () => {
+      handlers.disconnect();
+      motion.current = null;
+    };
+  }, [view]);
 
   return { dates: range.dates, viewport, resetPosition };
 }

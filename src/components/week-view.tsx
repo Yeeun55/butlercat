@@ -12,6 +12,7 @@ import { useTimelineView } from '../hooks/use-timeline-view';
 import { useTagDots } from '../hooks/use-tag-dots';
 import { useReadOnly } from '../hooks/use-read-only';
 import { useColumnWidths } from '../hooks/use-column-widths';
+import { zoomPlanner } from '../hooks/period-motion';
 import { usePeriodScroll } from '../hooks/use-period-scroll';
 import { useToday } from '../hooks/use-today';
 import styles from './week-view.module.css';
@@ -100,9 +101,10 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
   function openDay(date: string | null) {
     if (date) {
       setOrigin({ day: date, route });
-      location.hash = plannerHref('day', date);
+      zoomPlanner(viewport.current!, plannerHref('day', date), date, true);
     } else {
-      location.hash = overview ? plannerHref(overview.view, overview.date) : plannerHref('week', route.date);
+      const href = overview ? plannerHref(overview.view, overview.date) : plannerHref('week', route.date);
+      zoomPlanner(viewport.current!, href, route.date, false);
     }
   }
   function goToday() {
@@ -113,7 +115,7 @@ export function WeekView({ route, onSearch, font, size, onFont, onSize }: Props)
   function changeView(next: PlannerView) {
     if (next === route.view) return;
     if (next === 'day') openDay(route.date);
-    else location.hash = plannerHref(next, route.date);
+    else zoomPlanner(viewport.current!, plannerHref(next, route.date), route.date, VIEWS.indexOf(next) < VIEWS.indexOf(route.view));
   }
 
   return (
